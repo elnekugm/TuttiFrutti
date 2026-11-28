@@ -75,11 +75,13 @@ struct BuiltinPatch {
     // Applies only with NVIDIA DLSS on at this quality in docked mode, and is not listed in
     // Add-Ons.
     std::optional<Settings::NvidiaDlssQuality> dlss_quality{};
-    // Applies only when this local shadow size is selected, and is not listed in Add-Ons.
+// Applies only when this local shadow size is selected, and is not listed in Add-Ons.
     std::optional<Settings::OcarinaShadowSize> shadow_size{};
     // Applies (and is listed) only while this returns true: a card that cannot hold what the
     // patch costs keeps the game's own behaviour instead (see MaxResolutionFits).
     bool (*setting_enabled)() = nullptr;
+    // Lets the game run faster than its console frame rate (KProcess::IsFrameRateUnlocked).
+    bool unlocks_frame_rate = false;
 };
 
 constexpr std::string_view MAX_RESOLUTION_NAME = "Max Resolution (built-in)";
@@ -555,6 +557,7 @@ constexpr std::array BUILTIN_PATCHES{
         .records = FPS_UNLOCK_RECORDS,
         .states = FPS_UNLOCK_STATES,
         .replaces = "Dynamic FPS by Dark (built-in)",
+        .unlocks_frame_rate = true,
     },
     BuiltinPatch{
         .name = "Dynamic FPS by Dark (built-in)",
@@ -563,6 +566,7 @@ constexpr std::array BUILTIN_PATCHES{
         .build_id = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348",
         .records = DYNAMIC_FPS_RECORDS,
         .states = DYNAMIC_FPS_STATES,
+        .unlocks_frame_rate = true,
     },
     // The game's texture heap is tidied at most once a second instead of at every frame, so the
     // textures it moves (and we remake) are made far less often in the market.
@@ -1064,7 +1068,8 @@ std::vector<VirtualFile> PatchManager::CollectPatches(const std::vector<VirtualD
     return out;
 }
 
-std::vector<u8> PatchManager::PatchNSO(const std::vector<u8>& nso, const std::string& name) const {
+std::vector<u8> PatchManager::PatchNSO(const std::vector<u8>& nso, const std::string& name,
+                                       bool* frame_rate_unlocked) const {
     if (name == "main") {
         Settings::SetAppliedOcarinaRenderScale(std::nullopt);
     }
@@ -1252,6 +1257,9 @@ std::vector<u8> PatchManager::PatchNSO(const std::vector<u8>& nso, const std::st
         applied.push_back(patch.name);
         if (!patch.replaces.empty()) {
             replaced.push_back(patch.replaces);
+        }
+        if (patch.unlocks_frame_rate && frame_rate_unlocked != nullptr) {
+            *frame_rate_unlocked = true;
         }
         if (patch.dlss_quality) {
             Settings::SetAppliedOcarinaRenderScale(patch.dlss_quality);
