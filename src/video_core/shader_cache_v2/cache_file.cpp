@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
+﻿// SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <algorithm>
@@ -72,7 +72,7 @@ LogFile ReadLogFile(const std::filesystem::path& file, const ForEach& for_each) 
             log.bytes.resize(static_cast<size_t>(size));
             stream.seekg(0);
             // In chunks: MinGW's libstdc++ hands one read to the CRT's _read, which aborts the
-            // process (invalid parameter) on a count above INT_MAX, a cache past 2 GiB.
+            // process (invalid parameter) on a count above INT_MAX, a cache past 2 GiB
             constexpr std::streamoff Chunk = std::streamoff{256} << 20;
             std::streamoff done = 0;
             while (done < size) {
