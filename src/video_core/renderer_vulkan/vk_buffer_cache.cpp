@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
+// SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // SPDX-License-Identifier: GPL-2.0-or-later
@@ -504,30 +504,12 @@ u64 BufferCacheRuntime::GetMaxStorageBufferRange() const {
 }
 
 void BufferCacheRuntime::TickFrame(Common::SlotVector<Buffer>& slot_buffers) noexcept {
-    const u64 tick = scheduler.CurrentTick();
-    const u64 completed_tick = master_semaphore.KnownGpuTick();
-    multi_range_buffers.TickFrame(scheduler, tick, completed_tick);
-    for (auto it = retired_sparse_sources.rbegin();
-         it != retired_sparse_sources.rend() && !it->tick; ++it) {
-        it->tick = tick;
-    }
-    while (!retired_sparse_sources.empty() &&
-           *retired_sparse_sources.front().tick <= completed_tick) {
-        retired_sparse_sources.pop_front();
-    }
+    multi_range_buffers.TickFrame(scheduler);
     for (auto it = slot_buffers.begin(); it != slot_buffers.end(); it++) {
         if (scheduler.IsFree(it->LastUsageTick())) {
             it->ResetUsageTracking();
         }
     }
-}
-
-bool BufferCacheRuntime::RetireBufferIfSparseSource(Buffer& buffer) {
-    if (!multi_range_buffers.DropOwner(scheduler, buffer.Handle())) {
-        return false;
-    }
-    retired_sparse_sources.push_back({.buffer = std::move(buffer)});
-    return true;
 }
 
 bool BufferCacheRuntime::IsFree(u64 tick) {

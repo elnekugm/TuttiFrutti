@@ -3,7 +3,6 @@
 
 #pragma once
 
-#include <optional>
 #include <span>
 #include <vector>
 
@@ -59,13 +58,9 @@ public:
 
     void Invalidate(u64 key);
 
-    [[nodiscard]] bool DropOwner(Scheduler& scheduler, VkBuffer owner);
+    void DropOwner(Scheduler& scheduler, VkBuffer owner);
 
-    /// Stamp retirements only after the current draw and earlier follower packets have recorded.
-    /// The caller uses the same completion snapshot for sources.
-    void TickFrame(Scheduler& scheduler, u64 tick, u64 completed_tick);
-
-    void Clear();
+    void TickFrame(Scheduler& scheduler);
 
     VkDeviceSize block_size{DEFAULT_BLOCK_SIZE};
     bool use_sparse{};
@@ -74,20 +69,22 @@ private:
     struct Retired {
         SparseBuffer handle;
         vk::Buffer gathered;
-        std::optional<u64> tick{};
-        std::vector<MultiRangeSource> sparse_sources;
+        u64 tick{};
     };
 
     struct Entry {
         vk::Buffer gathered;
         SparseBuffer sparse_handle;
-        std::vector<MultiRangeSource> sources;
+        std::vector<VkBuffer> owners;
         VkDeviceAddress address{};
         VkDeviceSize size{};
+        u64 geometry{};
         u64 content{};
         u64 last_used{};
         bool dirty{true};
     };
+
+    [[nodiscard]] u64 HashSources(std::span<const MultiRangeSource> sources) const;
 
     [[nodiscard]] u64 HashContent(std::span<const MultiRangeSource> sources) const;
 
@@ -101,7 +98,7 @@ private:
 
     void RetireEntry(Scheduler& scheduler, Entry& entry);
 
-    void DrainRetired(u64 completed_tick);
+    void DrainRetired(Scheduler& scheduler);
 
     ::Common::unordered_map<u64, Entry> entries;
     boost::container::small_vector<Retired, MAX_RETIRED> retired;
