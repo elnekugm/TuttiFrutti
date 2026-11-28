@@ -239,6 +239,28 @@ void Scheduler::FlushDeferred() {
     }
 }
 
+bool Scheduler::IdleGpuAwaitsWork() {
+    // Native titles submit every 128 draws and dispatches. In Mario Kart World races the back
+    // records ~1 ms of draws per submission while the host GPU sits idle, and what waits on that
+    // work then waits for the GPU to run all of it. 100 us left the least of that wait among 50,
+    // 100 and 200 us. Outside a render pass only: submitting inside one would end the pass.
+    static constexpr auto age = std::chrono::microseconds{100};
+    if (state.renderpass || deferred_clear.framebuffer || !RecordedSinceSubmit()) {
+        return false;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last_flush < age || now < next_idle_gpu_check) {
+        return false;
+    }
+    // Rate-limit refresh attempts while the GPU stays busy.
+    next_idle_gpu_check = now + age;
+    const u64 last_submitted = CurrentTick() - 1;
+    if (!IsFree(last_submitted)) {
+        master_semaphore->Refresh();
+    }
+    return IsFree(last_submitted);
+}
+
 bool Scheduler::WaitSubmitted(u64 tick) {
     if (IsSubmitted(tick)) {
         return true;

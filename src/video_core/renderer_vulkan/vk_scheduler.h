@@ -286,6 +286,10 @@ public:
         return master_semaphore->IsFree(tick);
     }
 
+    /// Whether the last submission is old enough, the GPU has completed it, and work is waiting
+    /// outside a render pass. Called before starting a draw or dispatch, from FlushWork.
+    bool IdleGpuAwaitsWork();
+
     /// Waits for the given GPU tick, optionally pacing frames. Threads other than the one that
     /// records (the async present thread) pass may_flush = false: flushing from there records
     /// into the current chunk while that thread does (corrupt command buffers, crashes). They
@@ -363,6 +367,7 @@ public:
 
 private:
     std::chrono::steady_clock::time_point last_flush{};
+    std::chrono::steady_clock::time_point next_idle_gpu_check{};
     bool flush_pending{};
     u64 record_serial{};    ///< Commands recorded
     u64 submitted_serial{}; ///< record_serial at the last Flush or Finish
