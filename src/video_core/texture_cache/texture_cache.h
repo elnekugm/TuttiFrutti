@@ -225,6 +225,8 @@ void TextureCache<P>::RunGarbageCollector(bool out_of_memory, bool at_critical) 
     static const int download_overlaps_setting =
         WritebackSwitches::SwitchSetting("EDEN_NX2_GC_DOWNLOAD_OVERLAPS");
     // Staging maps that release themselves when destroyed (OpenGL) cannot wait in a vector.
+    // Not const, here and below: with OpenGL both would be constant expressions, which the
+    // lambda below must then not capture (-Wunused-lambda-capture), while Vulkan's must be.
     bool download_overlaps = std::is_trivially_destructible_v<DownloadMap> &&
                              WritebackSwitches::DuskbloodsDefault(download_overlaps_setting);
     // EDEN_NX2_GC_DOWNLOAD_ASYNC (on unless =0): the collector does not wait for its
