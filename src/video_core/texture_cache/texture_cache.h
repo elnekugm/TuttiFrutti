@@ -282,10 +282,7 @@ void TextureCache<P>::RunGarbageCollector(bool out_of_memory, bool at_critical) 
             }
             ++gc_download_deletes;
             ClearStaleImage(image);
-        } else if (download_overlaps && True(image.flags & ImageFlagBits::BadOverlap) &&
-                   (async_downloads || image.guest_size_bytes <= OverlapDownloadMaxBytes()) &&
-                   IsDownloadable(image) &&
-                   !OverlapHasNewerData(image_id, image, keep)) {
+        } else if (overlap_writeback && !covered) {
             download_queued = true;
             NoteOverlapWriteback(image);
             auto map = runtime.DownloadStagingBuffer(image.unswizzled_size_bytes, async_downloads);
@@ -304,9 +301,6 @@ void TextureCache<P>::RunGarbageCollector(bool out_of_memory, bool at_critical) 
             ++gc_download_deletes;
             ClearStaleImage(image);
         } else {
-            const bool covered = download_overlaps &&
-                                 True(image.flags & ImageFlagBits::BadOverlap) &&
-                                 IsDownloadable(image);
             if (download_overlaps && True(image.flags & ImageFlagBits::GpuModified)) {
                 // Its data is lost, but it is newer than what older images would write back.
                 // Under newer write-backs it is not lost: they hold what supersedes it.
