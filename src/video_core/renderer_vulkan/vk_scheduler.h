@@ -64,6 +64,10 @@ public:
         BufferArena::PlayPending();
     }
 
+    [[nodiscard]] bool RenderRecordersEnabled() const {
+        return VideoCommon::GpuSplit::RenderThreadOn();
+    }
+
     /// Sends the current execution context to the GPU.
     u64 Flush(VkSemaphore signal_semaphore = {}, VkSemaphore wait_semaphore = {},
               std::source_location location = std::source_location::current());
