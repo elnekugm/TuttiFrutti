@@ -515,10 +515,6 @@ void BufferCacheRuntime::TickFrame(Common::SlotVector<Buffer>& slot_buffers) noe
            *retired_sparse_sources.front().tick <= completed_tick) {
         retired_sparse_sources.pop_front();
     }
-    arena.TickFrame();
-    if (upload_pool) {
-        upload_pool->TickFrame();
-    }
     for (auto it = slot_buffers.begin(); it != slot_buffers.end(); it++) {
         if (scheduler.IsFree(it->LastUsageTick())) {
             it->ResetUsageTracking();

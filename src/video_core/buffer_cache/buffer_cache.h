@@ -2052,9 +2052,8 @@ bool BufferCache<P>::BindGraphicsStorageBuffer(size_t stage, size_t ssbo_index, 
                 LOG_INFO(HW_GPU,
                          "Null storage binding: stage={} index={} cbuffer={} offset={:#x} "
                          "cbuf_enabled={} cbuf_address={:#x} table_entry={:#x} indirect={:#x}",
-                         stage, ssbo_index, cbuf_index, cbuf_offset,
-                         cbufs.const_buffers[cbuf_index].enabled,
-                         cbufs.const_buffers[cbuf_index].address, ssbo_addr, indirect_offset);
+                         stage, ssbo_index, cbuf_index, cbuf_offset, cbuf.enabled, cbuf.address,
+                         ssbo_addr, indirect_offset);
             }
             return false;
         }
