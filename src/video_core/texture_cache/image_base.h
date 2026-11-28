@@ -142,6 +142,10 @@ struct ImageBase {
     /// Levels whose every layer a shader last wrote through a storage view. Any other GPU write
     /// (render pass, clear, copy, alias copy) and an upload from guest memory clear them.
     u32 storage_written_levels = 0;
+    /// The cache's modification counter when the image took its contents from guest memory or
+    /// other images (made, or uploaded again): write-backs noted after it are bytes it holds older
+    /// copies of, unless it rendered over them itself.
+    u64 load_tick = 0;
     size_t lru_index = SIZE_MAX;
     /// The frame of its last use, kept by EDEN_NX2_TC_THRASH_GUARD to tell a texture the game
     /// keeps coming back to from one it only touched once.
