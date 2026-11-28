@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
+﻿// SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // SPDX-License-Identifier: GPL-2.0-or-later
@@ -12,7 +12,6 @@
 #include <psapi.h>
 #include <shared_mutex>
 #include <span>
-#include <winioctl.h>
 #include <vector>
 #include "common/dynamic_library.h"
 #include "common/memory_detect.h"
