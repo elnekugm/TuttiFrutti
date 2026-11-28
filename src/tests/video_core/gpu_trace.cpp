@@ -145,8 +145,7 @@ TEST_CASE("The sample GPU trace has a snapshot, submits and presents", "[video_c
 
 TEST_CASE("The draw sample GPU trace writes its programs and data, then draws",
           "[video_core][gpu_trace]") {
-    const Tests::TempDir directory{"lichii-gpu-trace-draw-sample"};
-    const auto path = directory / "trace.lxtrace";
+    const auto path = TempTrace("lichii-gpu-trace-draw-sample.lxtrace");
     REQUIRE(WriteDrawSampleTrace(path));
     {
         Reader reader{path};
@@ -192,8 +191,7 @@ TEST_CASE("The draw sample GPU trace writes its programs and data, then draws",
 
 TEST_CASE("The upload sample GPU trace writes new buffer data before every part of a frame",
           "[video_core][gpu_trace]") {
-    const Tests::TempDir directory{"lichii-gpu-trace-upload-sample"};
-    const auto path = directory / "trace.lxtrace";
+    const auto path = TempTrace("lichii-gpu-trace-upload-sample.lxtrace");
     REQUIRE(WriteUploadSampleTrace(path));
     Reader reader{path};
     REQUIRE(reader.Error().empty());
