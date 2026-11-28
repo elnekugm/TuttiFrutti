@@ -292,8 +292,7 @@ void TextureCache<P>::RunGarbageCollector(bool out_of_memory, bool at_critical) 
                 }
                 KeepRanges newer;
                 KeepNewerLanded(image, image.modification_tick, newer, queued);
-                SwizzleKeeping(*gpu_memory, image.gpu_addr, image.info, copies, map.mapped_span,
-                               newer);
+                WriteBackImage(image, copies, map.mapped_span, newer);
             } catch (const std::bad_alloc&) {
                 NoteHostOutOfMemory("write back", image);
                 return false;
@@ -890,8 +889,7 @@ void TextureCache<P>::WriteBackBadOverlaps(ImageId new_image_id) {
                 .count());
         for (auto& item : pending) {
             const Image& overlap = slot_images[item.id];
-            SwizzleKeeping(*gpu_memory, overlap.gpu_addr, overlap.info, item.copies,
-                           item.map.mapped_span, item.keep);
+            WriteBackImage(overlap, item.copies, item.map.mapped_span, item.keep);
             ReloadUnderLanded(overlap.cpu_addr, overlap.guest_size_bytes,
                               overlap.modification_tick);
             NoteOverlapWriteback(overlap);
@@ -1122,6 +1120,63 @@ void TextureCache<P>::ClearStaleImage(const ImageBase& image) {
         return;
     }
     ClearStaleGpu(image.gpu_addr, image.guest_size_bytes);
+}
+
+template <class P>
+std::shared_ptr<Tegra::MemoryManager> TextureCache<P>::WriteBackMemory(const ImageBase& image) {
+    // The garbage collector and CPU-side downloads reach images of every address space, so the
+    // bound channel's memory may map image.gpu_addr to other memory. The image's own address
+    // space writes it; once nvdrv has closed that one, another address space that maps all of
+    // the image's GPU range to its device memory does (FindImage shares images between them).
+    // Only for an image its own address space mapped to one device range and has not remapped
+    // since: the device pages of any other are no longer known, so it is not written back
+    // (MarkStale) rather than risk writing other memory.
+    // The returned reference keeps the memory manager alive while the image is written.
+    boost::container::small_vector<std::shared_ptr<Tegra::MemoryManager>, 4> others;
+    {
+        std::scoped_lock lock{config_mutex};
+        for (const auto& [id, ref] : address_spaces) {
+            std::shared_ptr<Tegra::MemoryManager> memory = ref.owner.lock();
+            if (!memory) {
+                continue;
+            }
+            if (id == image.address_space) {
+                return memory;
+            }
+            others.push_back(std::move(memory));
+        }
+    }
+    if (True(image.flags &
+             (ImageFlagBits::Sparse | ImageFlagBits::NonContiguous | ImageFlagBits::Remapped))) {
+        return nullptr;
+    }
+    for (std::shared_ptr<Tegra::MemoryManager>& memory : others) {
+        if (memory->GpuToCpuAddress(image.gpu_addr) == image.cpu_addr &&
+            memory->IsContinuousRange(image.gpu_addr, image.guest_size_bytes)) {
+            return std::move(memory);
+        }
+    }
+    return nullptr;
+}
+
+template <class P>
+bool TextureCache<P>::WriteBackImage(const ImageBase& image,
+                                     std::span<const BufferImageCopy> copies,
+                                     std::span<const u8> data, const KeepRanges& keep) {
+    const std::shared_ptr<Tegra::MemoryManager> memory = WriteBackMemory(image);
+    if (!memory) {
+        return false;
+    }
+    SwizzleKeeping(*memory, image.gpu_addr, image.info, copies, data, keep);
+    if (stale_pages.Count() == 0) {
+        return true;
+    }
+    if (False(image.flags & ImageFlagBits::Sparse)) {
+        ClearStale(image.cpu_addr, image.guest_size_bytes);
+        return true;
+    }
+    ClearStaleGpu(image.gpu_addr, image.guest_size_bytes);
+    return true;
 }
 
 template <class P>
@@ -2564,8 +2619,7 @@ void TextureCache<P>::DownloadMemory(DAddr cpu_addr, size_t size) {
                     }
                 });
             }
-            SwizzleKeeping(*gpu_memory, image.gpu_addr, image.info, entry.copies,
-                           entry.map.mapped_span, keep);
+            WriteBackImage(image, entry.copies, entry.map.mapped_span, keep);
             NoteFlushed(image);
             ClearStaleImage(image);
         }
@@ -3243,8 +3297,7 @@ void TextureCache<P>::PopAsyncFlushes() {
                 // committed can land before it pops, and the snapshot is older.
                 KeepRanges keep;
                 KeepNewerLanded(image, download_info.tick, keep);
-                SwizzleKeeping(*gpu_memory, image.gpu_addr, image.info, copies, download_span,
-                               keep);
+                WriteBackImage(image, copies, download_span, keep);
                 NoteFlushed(image, download_info.tick);
                 ClearStaleImage(image);
             } else {
@@ -3295,7 +3348,7 @@ void TextureCache<P>::PopAsyncFlushes() {
             }
             const ImageBase& image = download_info.GetImage(slot_images);
             const auto copies = FullDownloadCopies(image.info);
-            SwizzleImage(*gpu_memory, image.gpu_addr, image.info, copies, download_span, swizzle_data_buffer);
+            WriteBackImage(image, copies, download_span);
             NoteFlushed(image);
             ClearStaleImage(image);
             download_map.offset += image.unswizzled_size_bytes;
@@ -4631,9 +4684,11 @@ ImageId TextureCache<P>::JoinImages(const ImageInfo& info, GPUVAddr gpu_addr, DA
         churn.joins += join_overlap_ids.empty() ? 0 : 1;
     }
 
-    if (!gpu_memory->IsContinuousRange(new_image.gpu_addr, new_image.guest_size_bytes) &&
-        new_info.is_sparse) {
-        new_image.flags |= ImageFlagBits::Sparse;
+    if (!gpu_memory->IsContinuousRange(new_image.gpu_addr, new_image.guest_size_bytes)) {
+        new_image.flags |= ImageFlagBits::NonContiguous;
+        if (new_info.is_sparse) {
+            new_image.flags |= ImageFlagBits::Sparse;
+        }
     }
 
     for (const ImageId overlap_id : join_ignore_textures) {

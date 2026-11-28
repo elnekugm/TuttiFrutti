@@ -800,6 +800,13 @@ private:
     /// Not those of `queued` write-backs, which have yet to land.
     void KeepNewerLanded(const ImageBase& image, u64 tick, KeepRanges& keep,
                          std::span<const WritebackRanges::TickedRange> queued = {});
+    /// The memory manager a downloaded image is written back through (see WriteBackMemory), or
+    /// null when no live address space maps it.
+    std::shared_ptr<Tegra::MemoryManager> WriteBackMemory(const ImageBase& image);
+    /// Swizzles a downloaded image into guest memory through WriteBackMemory's memory manager and
+    /// clears its stale pages. False, writing nothing, when there is none.
+    bool WriteBackImage(const ImageBase& image, std::span<const BufferImageCopy> copies,
+                        std::span<const u8> data, const KeepRanges& keep = {});
     /// Whether the collector's or joins' write-backs are on (writeback_switches.h).
     [[nodiscard]] static bool OverlapWritebacksEnabled();
     u64 join_writeback_reuses{};
