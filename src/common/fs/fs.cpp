@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
+﻿// SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // SPDX-License-Identifier: GPL-2.0-or-later
@@ -68,7 +68,7 @@ bool RemoveFile(const fs::path& path, std::error_code& ec) {
         return false;
     }
 
-    const auto status = fs::status(ExtendWin32Path(path), ec);
+    const auto status = fs::status(path, ec);
     if (status.type() == fs::file_type::not_found) {
         ec.clear();
         LOG_DEBUG(Common_Filesystem, "Filesystem object at path={} does not exist",
@@ -89,7 +89,7 @@ bool RemoveFile(const fs::path& path, std::error_code& ec) {
         return false;
     }
 
-    fs::remove(ExtendWin32Path(path), ec);
+    fs::remove(path, ec);
 
     if (ec) {
         LOG_ERROR(Common_Filesystem, "Failed to remove the file at path={}, ec_message={}",
