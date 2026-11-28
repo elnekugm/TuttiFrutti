@@ -143,8 +143,9 @@ struct ImageBase {
     /// (render pass, clear, copy, alias copy) and an upload from guest memory clear them.
     u32 storage_written_levels = 0;
     /// The cache's modification counter when the image took its contents from guest memory or
-    /// other images (made, or uploaded again): write-backs noted after it are bytes it holds older
-    /// copies of, unless it rendered over them itself.
+    /// other images (made, or uploaded again), or a clear replaced all of them: write-backs noted
+    /// after it are bytes it holds older copies of, unless it rendered over them itself (which the
+    /// cache can't tell from a render elsewhere in it).
     u64 load_tick = 0;
     size_t lru_index = SIZE_MAX;
     /// The frame of its last use, kept by EDEN_NX2_TC_THRASH_GUARD to tell a texture the game
