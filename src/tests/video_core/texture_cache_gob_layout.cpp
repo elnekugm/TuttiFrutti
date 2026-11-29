@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+﻿// SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <algorithm>
 #include <array>
@@ -26,6 +26,7 @@ namespace {
 
 struct TestAsyncBuffer {
     std::span<u8> mapped_span;
+    size_t offset{};
 };
 
 struct TestRuntime {
@@ -37,8 +38,22 @@ struct TestRuntime {
     }
     void FreeDeferredStagingBuffer(TestAsyncBuffer&) {
         staging.clear();
+        freed_staging_tick = CurrentTick();
     }
-    u64 CurrentTick() const { return 1; }
+    TestAsyncBuffer UploadStagingBuffer(size_t size, bool deferred = false) {
+        REQUIRE(deferred);
+        staging.resize(size);
+        return {staging};
+    }
+    void AccelerateImageUpload(auto&, const TestAsyncBuffer&,
+                               std::span<const VideoCommon::SwizzleParameters>, u32, u32) {
+        ++unswizzle_uploads;
+    }
+    void InsertUploadMemoryBarrier() {}
+    bool CanReportMemoryUsage() const { return true; }
+    u64 GetDeviceMemoryUsage() const { return 0; }
+    void TickFrame() {}
+    u64 CurrentTick() const { return current_tick; }
     bool IsFree(u64 tick) const { return completed_tick >= tick; }
     void FlushDeferredClear() {}
     void Finish() { FAIL("A texture lookup must not wait for the GPU"); }
@@ -50,8 +65,11 @@ struct TestRuntime {
         return false;
     }
     std::vector<u8> staging;
+    u64 current_tick{1};
     u64 completed_tick{};
+    u64 freed_staging_tick{};
     u32 downloads{};
+    u32 unswizzle_uploads{};
 };
 
 struct TestImage : VideoCommon::ImageBase {
@@ -63,10 +81,15 @@ struct TestImage : VideoCommon::ImageBase {
     TestImage& operator=(TestImage&&) = default;
     void DownloadMemory(const TestAsyncBuffer& map,
                         std::span<const VideoCommon::BufferImageCopy>) {
-        REQUIRE(map.mapped_span.size() == gpu_bytes.size());
-        std::ranges::copy(gpu_bytes, map.mapped_span.begin());
+        auto dest = map.mapped_span.subspan(map.offset);
+        REQUIRE(dest.size() >= gpu_bytes.size());
+        std::ranges::copy(gpu_bytes, dest.begin());
+    }
+    void UploadMemory(const TestAsyncBuffer&, std::span<const VideoCommon::BufferImageCopy>) {
+        FAIL("Unexpected CPU decode upload");
     }
     std::vector<u8> gpu_bytes;
+    std::shared_ptr<int> lifetime;
 };
 
 struct TestImageView : VideoCommon::ImageViewBase {
@@ -109,7 +132,7 @@ struct Policy {
     static constexpr bool FRAMEBUFFER_BLITS = false;
     static constexpr bool HAS_EMULATED_COPIES = false;
     static constexpr bool HAS_DEVICE_MEMORY_INFO = false;
-    static constexpr bool IMPLEMENTS_ASYNC_DOWNLOADS = false;
+    static constexpr bool IMPLEMENTS_ASYNC_DOWNLOADS = true;
     static constexpr bool HAS_MSAA_DOWNLOADS = false;
 };
 
@@ -178,6 +201,40 @@ struct TextureCacheTestAccess {
     static void LinkOverlap(C& cache, ImageId left, ImageId right) {
         cache.slot_images[left].overlapping_images.push_back(right);
         cache.slot_images[right].overlapping_images.push_back(left);
+    }
+    template <class C>
+    static void Delete(C& cache, ImageId id) {
+        const auto alloc = cache.slot_image_allocs.insert();
+        cache.image_allocs_table.emplace(cache.slot_images[id].gpu_addr, alloc);
+        cache.slot_image_allocs[alloc].images.push_back(id);
+        cache.UnregisterImage(id);
+        cache.DeleteImage(id);
+    }
+    template <class C>
+    static auto& Image(C& cache, ImageId id) {
+        return cache.slot_images[id];
+    }
+    template <class C>
+    static void QueueDownload(C& cache, ImageId id) {
+        cache.uncommitted_downloads.push_back({.is_swizzle = true, .object_id = id});
+    }
+    template <class C>
+    static void QueueUnswizzle(C& cache, ImageId id) {
+        cache.QueueAsyncUnswizzle(cache.slot_images[id], id);
+    }
+    template <class C>
+    static void ProcessOneUnswizzleSlice(C& cache) {
+        cache.swizzle_chunk_size = 512;
+        cache.swizzle_slices_per_batch = 1;
+        cache.TickAsyncUnswizzle();
+    }
+    template <class C>
+    static std::vector<ImageId> QueuedUnswizzles(const C& cache) {
+        std::vector<ImageId> ids;
+        for (const auto& task : cache.unswizzle_queue) {
+            ids.push_back(task.image_id);
+        }
+        return ids;
     }
 };
 
