@@ -151,6 +151,8 @@ struct ImageBase {
     /// after it are bytes it holds older copies of, unless it rendered over them itself (which the
     /// cache can't tell from a render elsewhere in it).
     u64 load_tick = 0;
+/// Xenoblade 2 colour lookup volumes honour the Maxwell GOB hint.
+    bool xc2_lut_view = false;
     size_t lru_index = SIZE_MAX;
     /// The frame of its last use, kept by EDEN_NX2_TC_THRASH_GUARD to tell a texture the game
     /// keeps coming back to from one it only touched once.
