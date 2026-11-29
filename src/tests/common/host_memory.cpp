@@ -16,6 +16,11 @@
 #include <string>
 #endif
 
+#ifdef __linux__
+#include <fstream>
+#include <string>
+#endif
+
 #include <catch2/catch_test_macros.hpp>
 
 #ifdef _WIN32
