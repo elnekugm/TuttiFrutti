@@ -439,6 +439,65 @@ void TextureCache<P>::RunGarbageCollector(bool out_of_memory, bool at_critical) 
         Collect(mode_age);
         evict_bad_overlaps = false;
     }
+    // EDEN_NX2_TC_COVERED_RETIRE=<frames> (default 4; 0 = off): retire a GPU-written image whose
+    // whole memory newer data already landed over (OverlapHasNewerData) without a download once
+    // it is untouched for that many frames, even when it is not a BadOverlap. Ocarina's pot room
+    // bump-allocates per-object D32 shadow targets over the last frames' ones; without this they
+    // wait for the age-based passes while device memory climbs.
+    static const u64 covered_retire = [] {
+        const char* value = std::getenv("EDEN_NX2_TC_COVERED_RETIRE");
+        return value != nullptr ? std::strtoull(value, nullptr, 10) : 4ULL;
+    }();
+    const auto RetireCovered = [this, &keep, &keep_ticks](ImageId image_id) {
+        auto& image = slot_images[image_id];
+        if (False(image.flags & ImageFlagBits::GpuModified) || !HasGuestRange(image) ||
+            !IsDownloadable(image) || True(image.flags & ImageFlagBits::IsDecoding) ||
+            True(image.flags & ImageFlagBits::CostlyLoad)) {
+            return false;
+        }
+        // Only when newer data covers every byte: the image's contents are already superseded in
+        // guest memory, so nothing has to be downloaded.
+        if (!OverlapHasNewerData(image_id, image, keep, &keep_ticks)) {
+            return false;
+        }
+        if (OverlapWritebacksEnabled() && True(image.flags & ImageFlagBits::GpuModified) &&
+            HasGuestRange(image)) {
+            // As the covered path in Cleanup: record the ranges as newer write-backs, so later
+            // images over them still see the cover.
+            NoteOverlapWriteback(image, last_cover_lost);
+        }
+        MarkStale(image); // before UntrackImage (see MarkStale)
+        if (True(image.flags & ImageFlagBits::Tracked)) {
+            UntrackImage(image, image_id);
+        }
+        ++gc_deletes;
+        NoteThrashDelete(image, false);
+        trace_delete_flags = static_cast<u32>(image.flags);
+        trace_delete_downloaded = false;
+        trace_delete_reason = "gc-covered";
+        UnregisterImage(image_id);
+        DeleteImage(image_id, image.scale_tick > frame_tick + 5);
+        return true;
+    };
+    if (covered_retire != 0 && frame_tick > covered_retire && num_iterations != 0) {
+        const u64 covered_last_tick = frame_tick - covered_retire;
+        const u32 covered_cap = aggressive_mode ? 40 : (high_priority_mode ? 20 : 16);
+        u32 covered_retired = 0;
+        lru_cache.ForEachItemBelow(covered_last_tick, [&](ImageId image_id) {
+            if (covered_retired >= covered_cap || num_iterations == 0) {
+                return true;
+            }
+            if (RetireCovered(image_id)) {
+                ++covered_retired;
+                --num_iterations;
+            }
+            return false;
+        });
+        if (covered_retired != 0) {
+            LOG_INFO(HW_GPU, "Covered retire: {} covered images deleted in frame {}", covered_retired,
+                     frame_tick);
+        }
+    }
     static const u64 old_age = [] {
         const char* value = std::getenv("EDEN_NX2_TC_OLD_AGE");
         return value != nullptr ? std::strtoull(value, nullptr, 10) : 1800ULL;
