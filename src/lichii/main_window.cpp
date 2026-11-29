@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
+﻿// SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // SPDX-FileCopyrightText: Copyright 2026 citron Emulator Project
@@ -2558,11 +2558,8 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
     if (metadata.first != nullptr) {
         title_version = metadata.first->GetVersionString();
         title_name = metadata.first->GetApplicationName();
-        title_developer = metadata.first->GetDeveloperName();
-    } else if (FileSys::NACP control; QtCommon::system->GetAppLoader().ReadControlData(control) ==
-                                      Loader::ResultStatus::Success) {
-        title_version = control.GetVersionString();
-        title_developer = control.GetDeveloperName();
+    } else {
+        QtCommon::system->GetAppLoader().ReadDisplayVersion(title_version);
     }
     if (res != Loader::ResultStatus::Success || title_name.empty()) {
         title_name = Common::FS::PathToUTF8String(
