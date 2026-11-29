@@ -47,12 +47,10 @@ void GameCard::paint(QPainter* painter, const QStyleOptionViewItem& option,
     QPixmap icon_pixmap = index.data(Qt::DecorationRole).value<QPixmap>();
 
     QRect iconRect;
-    if (!icon_pixmap.isNull()) {
-        QSize scaled = icon_pixmap.size();
-        scaled.scale(icon_size, icon_size, Qt::KeepAspectRatio);
-
-        iconRect = {cardRect.left() + (cardRect.width() - scaled.width()) / 2,
-                    cardRect.top() + cardMargin - 1, scaled.width(), scaled.height()};
+    if (!icon_pixmap.isNull() && icon_size != 0) {
+        const int side = static_cast<int>(icon_size);
+        iconRect = {cardRect.left() + (cardRect.width() - side) / 2,
+                    cardRect.top() + cardMargin - 1, side, side};
 
         painter->setRenderHint(QPainter::SmoothPixmapTransform, true);
 
@@ -60,7 +58,13 @@ void GameCard::paint(QPainter* painter, const QStyleOptionViewItem& option,
         QPainterPath clip_path;
         clip_path.addRoundedRect(iconRect, cardCornerRadius, cardCornerRadius);
         painter->setClipPath(clip_path);
-        painter->drawPixmap(iconRect, icon_pixmap);
+        // Every game image is drawn 1:1: the square centre of the source is sampled, cropped
+        // rather than stretched, so a non-square cover still fills the square card.
+        const QPixmap square =
+            icon_pixmap.scaled(side, side, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+        painter->drawPixmap(iconRect, square,
+                            QRect((square.width() - side) / 2, (square.height() - side) / 2, side,
+                                  side));
         painter->restore();
     } else {
         iconRect = {cardRect.left() + cardMargin, cardRect.top() + cardMargin,

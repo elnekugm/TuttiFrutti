@@ -69,14 +69,15 @@ WhatsNewDialog::WhatsNewDialog(QWidget* parent) : QDialog(parent) {
     header->addWidget(logo, 0, Qt::AlignTop);
     auto* const titles = new QVBoxLayout;
     titles->setSpacing(3);
-    auto* const title = new QLabel(tr("TuttiFrutti has a new look"));
+    auto* const title = new QLabel(tr("What's new in TuttiFrutti 1.7"));
     title->setObjectName(QStringLiteral("WhatsNewTitle"));
     QFont title_font = title->font();
     title_font.setBold(true);
     title_font.setPointSizeF(title_font.pointSizeF() * 1.35);
     title->setFont(title_font);
-    auto* const subtitle =
-        new QLabel(tr("Here is what changed. Menus and shortcuts are where they were."));
+    auto* const subtitle = new QLabel(
+        tr("Emulation fixes, a lighter import and a squarer library. Menus and shortcuts are where "
+           "they were."));
     subtitle->setObjectName(QStringLiteral("WhatsNewText"));
     subtitle->setWordWrap(true);
     titles->addWidget(title);
@@ -84,17 +85,23 @@ WhatsNewDialog::WhatsNewDialog(QWidget* parent) : QDialog(parent) {
     header->addLayout(titles, 1);
     body->addLayout(header);
 
-    body->addWidget(Item(QStringLiteral("wand"), tr("TuttiFrutti Dark theme"),
-                         tr("A darker theme with the TuttiFrutti pink accent. The old themes are still "
-                            "in Configure > General > UI.")));
-    body->addWidget(Item(QStringLiteral("sliders"), tr("Settings that fit your screen"),
-                         tr("Configure and game Properties open at a size that fits your screen, "
-                            "can be resized, and every tab scrolls, so nothing is cut off at "
-                            "150% or 200% scaling.")));
-    body->addWidget(Item(QStringLiteral("reset"), tr("Per-game changes are marked"),
-                         tr("In a game's Properties, a setting you changed for that game has a "
-                            "pink outline and a reset button. Settings that follow the global "
-                            "value say \"Use global\".")));
+    body->addWidget(Item(QStringLiteral("gamepad"), tr("Ocarina of Time: the pot room is playable"),
+                         tr("The texture cache kept dead per-frame render targets in memory, so an "
+                            "8 GB card ran out of VRAM, paged gigabytes to system memory and lost "
+                            "the GPU device. It now frees them when memory is short: no crash, and "
+                            "steadier frame times.")));
+    body->addWidget(Item(QStringLiteral("wand"), tr("More games look right"),
+                         tr("Mario Kart World's oversized lightmaps, Xenoblade Chronicles 2's "
+                            "colour lookup volumes and BC7 textures now honour the Maxwell GOB "
+                            "layout, Ocarina's effects no longer read a retired view, and "
+                            "Pascal-era NVIDIA cards search global memory inline.")));
+    body->addWidget(Item(QStringLiteral("reset"), tr("Switch 2 Edition and NUP games load"),
+                         tr("The loader picks the matching Edition program, layers upgrade packs, "
+                            "and boots a native update over a base packed without an executable.")));
+    body->addWidget(Item(QStringLiteral("sliders"), tr("Lighter import, squarer library"),
+                         tr("Importing another emulator now brings only saves and settings: the "
+                            "compiled shader cache stays behind. Game images are drawn 1:1, cropped "
+                            "to a square instead of stretched.")));
     body->addWidget(Item(QStringLiteral("gamepad"), tr("Same places as before"),
                          tr("Configure is in Emulation > Configure (Ctrl+,). Right-click a game "
                             "and choose Properties for its own settings. Help > What's New in "

@@ -44,8 +44,7 @@ public:
         Link,
     };
 
-    MigrationWorker(const Emulator selected_emu, const bool clear_shader_cache,
-                    const MigrationStrategy strategy);
+    MigrationWorker(const Emulator selected_emu, const MigrationStrategy strategy);
 
 public slots:
     void process();
@@ -56,6 +55,5 @@ signals:
 
 private:
     Emulator selected_emu;
-    bool clear_shader_cache;
     MigrationStrategy strategy;
 };

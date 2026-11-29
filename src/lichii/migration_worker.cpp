@@ -7,10 +7,9 @@
 #include "frontend_common/profile_import.h"
 #include "migration_worker.h"
 
-MigrationWorker::MigrationWorker(const Emulator selected_emu_, const bool clear_shader_cache_,
+MigrationWorker::MigrationWorker(const Emulator selected_emu_,
                                  const MigrationStrategy strategy_)
-    : QObject(), selected_emu(selected_emu_), clear_shader_cache(clear_shader_cache_),
-      strategy(strategy_) {}
+    : QObject(), selected_emu(selected_emu_), strategy(strategy_) {}
 
 void MigrationWorker::process() {
     namespace fs = std::filesystem;
@@ -48,7 +47,9 @@ void MigrationWorker::process() {
             }
         };
         add_root(selected_emu.e_config_dir, EdenPath::ConfigDir);
-        add_root(selected_emu.e_cache_dir, EdenPath::CacheDir);
+        // Only saves (the user directory) and settings (the config directory) are imported: the
+        // cache directory holds the compiled shader cache built for another emulator's build, which
+        // this one would only discard and rebuild.
 
         Migration::RunImport(plan, [&](const std::vector<Migration::Root>& staged) {
             const auto staged_path = [&](const fs::path& target) {
@@ -64,19 +65,12 @@ void MigrationWorker::process() {
             if (!config.empty()) {
                 FrontendCommon::RemapImportedConfig(config, source, destination);
             }
-            const auto shader = staged_path(GetEdenPath(EdenPath::ShaderDir));
-            if (clear_shader_cache && !shader.empty()) {
-                fs::remove_all(shader);
-                fs::create_directories(shader);
-            }
         });
 
         QString message = tr("Data was imported successfully. Existing TuttiFrutti data, if any, "
                              "was kept in backup directories beside the new profile.");
         if (strategy == MigrationStrategy::Link) {
-            message += tr("\n\nData and settings are shared with %1. The source shader cache "
-                          "was not cleared.")
-                           .arg(selected_emu.name());
+            message += tr("\n\nData and settings are shared with %1.").arg(selected_emu.name());
         } else if (strategy == MigrationStrategy::Move) {
             message += tr("\n\nThe old profile was retained in backup directories at its old "
                           "location. Keep these backups until you have checked your saves.");

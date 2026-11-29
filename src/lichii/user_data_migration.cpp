@@ -90,10 +90,9 @@ void UserDataMigrator::ShowPortableImportPrompt(QMainWindow* main_window) {
     }
 
     // Reuse the import machinery: copy from the non-portable profile into the portable directory,
-    // keeping the compiled shader cache and leaving the source untouched.
+    // importing saves and settings only and leaving the source untouched.
     selected_emu = lichii_data_source;
-    MigrateUserData(main_window, /*clear_shader_cache=*/false,
-                    MigrationWorker::MigrationStrategy::Copy);
+    MigrateUserData(main_window, MigrationWorker::MigrationStrategy::Copy);
     if (!migrated) {
         throw std::runtime_error("Import failed. Relaunch TuttiFrutti to retry or recover.");
     }
@@ -117,9 +116,6 @@ void UserDataMigrator::ShowMigrationPrompt(QMainWindow* main_window) {
     name->setToolTip(Lookup(tooltip));                                                             \
     name->setChecked(checkState);                                                                  \
     migration_prompt.addBox(name);
-
-    BUTTON(QCheckBox, clear_shaders, QObject::tr("Clear Shader Cache"), MigrationTooltipClearShader,
-           true)
 
 #define RADIO(name, text, tooltip, checkState, strategy)                                           \
     BUTTON(QRadioButton, name, text, tooltip, checkState)                                          \
@@ -148,10 +144,8 @@ void UserDataMigrator::ShowMigrationPrompt(QMainWindow* main_window) {
         source->addItem(emu.name());
     }
     migration_prompt.addBox(source);
-    const auto update_cache_default = [&] {
+    const auto update_defaults = [&] {
         const Emulator& emu = found.at(source->currentIndex());
-        clear_shaders->setChecked(emu.e_user_dir != Common::FS::LegacyEdenDir);
-        clear_shaders->setEnabled(!link_old->isChecked());
         // A profile folder that is a link (e.g. a junction to another drive) can be copied or
         // linked, but Move would rename the real folder behind the link, so it is not offered.
         bool linked = false;
@@ -163,11 +157,8 @@ void UserDataMigrator::ShowMigrationPrompt(QMainWindow* main_window) {
         }
         clear_old->setEnabled(!linked);
     };
-    QObject::connect(source, &QComboBox::currentIndexChanged, &migration_prompt,
-                     update_cache_default);
-    QObject::connect(link_old, &QRadioButton::toggled, &migration_prompt,
-                     [=](bool linked) { clear_shaders->setEnabled(!linked); });
-    update_cache_default();
+    QObject::connect(source, &QComboBox::currentIndexChanged, &migration_prompt, update_defaults);
+    update_defaults();
     migration_prompt.setText(
         QObject::tr("Import an existing emulator profile into TuttiFrutti?\n"
                     "Copy keeps the original profile unchanged and is recommended.\n"
@@ -196,8 +187,7 @@ void UserDataMigrator::ShowMigrationPrompt(QMainWindow* main_window) {
 
     selected_emu = found.at(source->currentIndex());
 
-    MigrateUserData(main_window, clear_shaders->isEnabled() && clear_shaders->isChecked(),
-                    strategy);
+    MigrateUserData(main_window, strategy);
     if (!migrated) {
         throw std::runtime_error("Import failed. Relaunch TuttiFrutti to retry or recover.");
     }
@@ -210,7 +200,7 @@ void UserDataMigrator::ShowMigrationCancelledMessage(QMainWindow* main_window) {
                              QMessageBox::Ok);
 }
 
-void UserDataMigrator::MigrateUserData(QMainWindow* main_window, const bool clear_shader_cache,
+void UserDataMigrator::MigrateUserData(QMainWindow* main_window,
                                        const MigrationWorker::MigrationStrategy strategy) {
     // Create a dialog to let the user know it's migrating
     QProgressDialog* progress = new QProgressDialog(main_window);
@@ -222,7 +212,7 @@ void UserDataMigrator::MigrateUserData(QMainWindow* main_window, const bool clea
     progress->setWindowModality(Qt::WindowModality::ApplicationModal);
 
     QThread* thread = new QThread(main_window);
-    MigrationWorker* worker = new MigrationWorker(selected_emu, clear_shader_cache, strategy);
+    MigrationWorker* worker = new MigrationWorker(selected_emu, strategy);
     worker->moveToThread(thread);
 
     thread->connect(thread, &QThread::started, worker, &MigrationWorker::process);
