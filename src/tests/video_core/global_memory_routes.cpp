@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+﻿// SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <algorithm>
 #include <cstdlib>
@@ -229,6 +229,23 @@ TEST_CASE("Selecting the buffer searches the bound buffers in one function that 
     REQUIRE(searches.size() == 1);
     // The 32, 64 and 128-bit load and store each call it
     CHECK(searches.front().second.size() == 6);
+}
+
+TEST_CASE("Pascal and older search the bound buffers inline in every stage",
+          "[shader][global_memory_routes]") {
+    Fixture fixture;
+    Profile profile{};
+    profile.supported_spirv = 0x00010600;
+    profile.support_int64 = true;
+    profile.support_descriptor_aliasing = true;
+    profile.unified_descriptor_binding = true;
+    profile.min_ssbo_alignment = 16;
+    profile.select_global_memory_buffer = true;
+    REQUIRE(NotInlinedCallers(Backend::SPIRV::EmitSPIRV(profile, fixture.program)).size() == 1);
+    profile.has_broken_global_memory_search_call = true;
+    const auto code{Backend::SPIRV::EmitSPIRV(profile, fixture.program)};
+    Dump(code, "select_inline_pascal");
+    CHECK(NotInlinedCallers(code).empty());
 }
 
 TEST_CASE("A route through a pointer array keeps the bound slots past those searched",
