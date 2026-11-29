@@ -2048,7 +2048,14 @@ void Maxwell3D::FrontRunMacro(Core::System& system, VideoCommon::GpuSplit& split
                            engine.native_interpreter.data_ram_writes);
     }
     fs.parameters.clear();
-    if (fs.draw_pending) {
+    // DrawDeferred only flushes a running instance loop, so a macro outside one has no draw to
+    // finish. Of ~1.5M finishes a second here, ~1.4M are no-ops that only cost a ring entry and a
+    // dispatch. EDEN_NX2_FINISH_ONLY_IN_LOOP=0 restores the old behaviour.
+    static const bool finish_everywhere = [] {
+        const char* value = std::getenv("EDEN_NX2_FINISH_ONLY_IN_LOOP");
+        return value != nullptr && value[0] == '0';
+    }();
+    if (fs.draw_pending && (fs.instance_loop || finish_everywhere)) {
         fs.draw_pending = false;
         split.Defer([this, system_ptr = &system] { FinishFrontMacro(*system_ptr); },
                     VideoCommon::GpuSplit::FastDrawNeutral, VideoCommon::GpuSplit::Writes::Caches);
