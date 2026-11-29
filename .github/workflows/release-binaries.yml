@@ -1,4 +1,4 @@
-name: release-binaries
+﻿name: release-binaries
 
 on:
   workflow_dispatch:
@@ -661,48 +661,31 @@ jobs:
           cat > notes.md <<EOF
           TuttiFrutti ${tag}, built automatically from ${GITHUB_SHA}.
 
-          **What's new in 1.5**
-          - **Kirby Air Riders' riders are lit again.** Its light-probe pass reads each thread's
-            texture handles from a table in memory, by a set number it reads per thread; the handle
-            was resolved to the sampler bits alone, so the probes came out black and the ambient
-            light with them. The table's handles are now bound as an array and each thread picks
-            its own (Satsuma 4bcf341cf2), on top of the particle-pool, baked vertex lighting and
-            macro DMA fixes below.
-          - **Windows paths past 260 characters work.** Ocarina of Time could not create its save
-            data in a folder with a long name and aborted on its own (0x7d402). Save data, mods,
-            NAND and cache now take the extended path form, and a directory walk no longer hands
-            its callers that form, which had stopped the patch manager finding a user mod.
-          - **Precompile All Shaders, per game.** A game's context menu builds that game's shaders
-            once on the loading screen: the compute programs read from your own game files, plus
-            every pipeline your earlier sessions recorded for that title. It covers about 95% of
-            Ocarina of Time's compute keys, and Kirby Air Riders' compute programs now come from its
-            asset packs. The loading screen shows the progress, has a Skip button and resumes where
-            it left off.
-          - **Fewer crashes and hangs.** Ocarina of Time no longer hangs on interleaved GPU command
-            lists. Ori and the Will of the Wisps replaces its ghost files on Windows. Final Fantasy
-            Resonance loses its black bands on GPUs without 24-bit depth. Ocarina of Time stops
-            sampling the wrong textures while Switch Sports Resort keeps its scenery. Large ASTC
-            texture arrays decode in batches instead of spiking RAM by gigabytes. Windows fastmem
-            protections survive partial unmaps, and unmapped-write logging is throttled.
-          - **Faster.** Pipeline builders use every core (two on old AMD drivers, whose compiler
-            needs the RAM). The GPU front sleeps instead of spinning while it waits. The Windows
-            memory-commit query is cheaper. Fast draws survive vertex stream stride, enable and
-            divisor changes. The default video memory budget stays under 5 GiB, with a texture
-            thrash guard.
-          - **Less stutter.** Driver shader blobs are reused within a session, the status bar shows
-            how many shader builds are left, and the shader cache log is read in chunks.
-          - **Interface.** Frutiger Aero themes, a RAM/VRAM overlay that names the active upscaler,
-            the Switch 2 home view with banner artwork, controller navigation in dialogs, and a
-            faster game library refresh.
-          - **Kirby Air Riders** keeps its particles and HUD (its written compute pool is no longer
-            capped at 8 MiB, which broke its free list and hung the GPU), its baked vertex lighting
-            (the newest image on reused memory is kept), and its macro DMA reads wait for the GPU
-            after a failed macro (the Waveflow Waters freeze).
-          - Ocarina of Time gets an **Output resolution (TV)** setting: 1080p, 1440p or 2160p (4K)
-            docked, 810p, 1080p or 1620p handheld, on top of its local shadow atlas size setting;
-            Super Mario Bros. Wonder (Switch 2 Edition) gets its built-in 60 FPS patch.
-          - Optional: EDEN_NX2_GPU_WATCHDOG=<seconds> writes a clear log line and exits when the
-            GPU stops making progress, instead of leaving a frozen window. Off by default.
+          **What's new in 1.7**
+          - **Ocarina of Time: the pot room no longer crashes.** The texture cache kept dead
+            per-frame shadow targets in memory, so on an 8 GB card the VRAM ran out, the emulator
+            paged gigabytes to system memory and the driver lost the GPU device. It now frees those
+            images when memory is short: no crash, and steadier frame times.
+          - **More games render correctly.** Mario Kart World's oversized lightmaps come back at a
+            lower detail, Xenoblade Chronicles 2's colour lookup volumes and BC7 textures honour the
+            Maxwell GOB layout, Ocarina of Time's effects no longer read a retired view, and
+            Pascal-era NVIDIA cards search global memory inline.
+          - **Switch 2 Edition and NUP games load.** The loader picks the matching Edition program,
+            layers upgrade packs, and boots a native update over a base packed without an executable.
+            Editing a NUP's metadata keeps its Build IDs.
+          - **Faster.** nvdrv no longer allocates temporary buffers for small GPFIFO submits, the
+            buffer cache trims its per-draw back-thread work, Bananza reuses its targets at their
+            unpadded width, retired images stay valid only until their delete tick, and the GPU
+            stream buffer checks its first region before wrapping.
+          - **Fewer crashes and hangs.** nvdrv and host1x bound guest-supplied slots and counts,
+            Nvdec and Vic devices are destroyed safely, the fence thread stops with its manager,
+            Windows fastmem protections survive partial unmaps, an unreadable installed font falls
+            back to the built-in one, and stopping a game no longer shuts down twice.
+          - **Cleaner interface.** The home shows bigger square covers that fill the window, the
+            redundant menu pill row and settings chips are gone, and a soft tick plays as the
+            selection moves with a chime when a game starts.
+          - **Lighter import.** Importing another emulator brings only saves and settings now: the
+            compiled shader cache stays behind.
 
           All eight packages are Release builds with profile-guided optimization (PGO use) and
           ThinLTO. They contain only the emulator, its runtime libraries and resources, the licence
