@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: Copyright 2026 Lichii Project
+﻿// SPDX-FileCopyrightText: Copyright 2026 Lichii Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <algorithm>
@@ -26,6 +26,7 @@
 
 #include "frontend_common/play_time_manager.h"
 #include "lichii/game/common.h"
+#include "lichii/menu_sound.h"
 #include "lichii/game/game_home.h"
 #include "qt_common/game_list/game_list_p.h"
 #include "qt_common/game_list/model.h"
@@ -398,6 +399,10 @@ GameHome::GameHome(QWidget* parent) : QListView{parent} {
     setFocusPolicy(Qt::StrongFocus);
     setMouseTracking(true);
 
+    // A two-note chime when a game starts, as the console's menu does.
+    connect(this, &QListView::activated, this,
+            [](const QModelIndex&) { UiSound::Play(UiSound::Kind::Launch); });
+
     pill_bar = new QWidget(this);
     pill_bar->setObjectName(QStringLiteral("HomePillBar"));
     auto* pill_layout = new QHBoxLayout(pill_bar);
@@ -636,16 +641,19 @@ void GameHome::LayoutChrome() {
     constexpr int chips_to_hints = 18;
     constexpr int hint_h = 44;
     constexpr int bottom_pad = 14;
+    constexpr int max_card_side = 640;
     ring_pad = 12;
 
     // The menu pills are hidden: the menu bar above the view already offers these menus.
+    // The bottom options stay at the bottom of the window, above the key hints, and the covers
+    // take the room between the header and them.
     const int top_fixed = pill_top;
     const int chips_block = caption_h + 6 + chip_h;
-    const int bottom_fixed = cards_to_chips + chips_block + chips_to_hints + hint_h + bottom_pad;
-    const int available = h - top_fixed - header_h - bottom_fixed - 2 * ring_pad;
-    card_side = std::clamp(available, 120, 440);
+    const int chips_top = h - bottom_pad - hint_h - chips_to_hints - chips_block;
+    const int available = chips_top - cards_to_chips - top_fixed - header_h - 2 * ring_pad;
+    card_side = std::clamp(available, 120, max_card_side);
     const int extra = std::max(0, available - card_side);
-    const int spacer_top = extra * 55 / 100;
+    const int spacer_top = extra * 30 / 100;
 
     const int top = top_fixed + spacer_top + header_h;
     const int view_h = card_side + 2 * ring_pad;
@@ -666,7 +674,7 @@ void GameHome::LayoutChrome() {
     const int inner_w = std::max(0, w - 2 * side_pad);
     pill_bar->setGeometry(side_pad, pill_top, inner_w, pill_h);
     header->setGeometry(side_pad, top - header_h, inner_w, header_h - 4);
-    chip_bar->setGeometry(side_pad, top + view_h + cards_to_chips, inner_w, chips_block);
+    chip_bar->setGeometry(side_pad, chips_top, inner_w, chips_block);
     // Up to 136 px a chip; narrower windows share the width out.
     if (!chip_buttons.empty()) {
         constexpr int chip_spacing = 14;
@@ -964,6 +972,9 @@ void GameHome::currentChanged(const QModelIndex& current, const QModelIndex& pre
     QListView::currentChanged(current, previous);
     if (current.isValid()) {
         scrollTo(current);
+    }
+    if (previous.isValid() && current.isValid()) {
+        UiSound::Play(UiSound::Kind::Select);
     }
     UpdateHeader();
     viewport()->update();
