@@ -434,20 +434,22 @@ void TextureCache<P>::RunGarbageCollector(bool out_of_memory, bool at_critical) 
     // allocates each frame's render targets at shifting offsets of a transient heap: in the
     // Skulltula House about 9 a frame, kept 150 frames, filled 16 GB of a 24 GB card (#1755).
     // Same pass as kraibse 662af0bfaf's EDEN_NX2_TC_STALE_AGE, at the mode's age.
-    if (ticks_to_destroy > mode_age) {
-        evict_bad_overlaps = true;
-        Collect(mode_age);
-        evict_bad_overlaps = false;
-    }
-    // EDEN_NX2_TC_COVERED_RETIRE=<frames> (default 4; 0 = off): retire a GPU-written image whose
-    // whole memory newer data already landed over (OverlapHasNewerData) without a download once
-    // it is untouched for that many frames, even when it is not a BadOverlap. Ocarina's pot room
-    // bump-allocates per-object D32 shadow targets over the last frames' ones; without this they
-    // wait for the age-based passes while device memory climbs.
+    // EDEN_NX2_TC_COVERED_RETIRE=<frames> (default 4; 0 = off): Ocarina's pot room bump-allocates
+    // per-object D32 shadow targets over the last frames' ones. Bad overlaps (a newer image
+    // overwrote part of the older) retire at this age instead of the mode's, and a GPU-written
+    // image whose whole memory newer data already landed over (OverlapHasNewerData) is retired
+    // without a download even when it is not a BadOverlap.
     static const u64 covered_retire = [] {
         const char* value = std::getenv("EDEN_NX2_TC_COVERED_RETIRE");
         return value != nullptr ? std::strtoull(value, nullptr, 10) : 4ULL;
     }();
+    const u64 bad_overlap_age =
+        covered_retire != 0 ? (std::min)(mode_age, covered_retire) : mode_age;
+    if (ticks_to_destroy > bad_overlap_age) {
+        evict_bad_overlaps = true;
+        Collect(bad_overlap_age);
+        evict_bad_overlaps = false;
+    }
     const auto RetireCovered = [this, &keep, &keep_ticks](ImageId image_id) {
         auto& image = slot_images[image_id];
         if (False(image.flags & ImageFlagBits::GpuModified) || !HasGuestRange(image) ||
