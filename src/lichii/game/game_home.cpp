@@ -522,8 +522,6 @@ void GameHome::SetChips(std::vector<HomeChip> chips_) {
 
     auto* layout = static_cast<QGridLayout*>(chip_bar->layout());
     for (size_t i = 0; i < chips.size(); ++i) {
-        auto* caption = new QLabel(chips[i].caption, chip_bar);
-        caption->setObjectName(QStringLiteral("HomeChipCaption"));
         auto* button = new QPushButton(chip_bar);
         button->setObjectName(QStringLiteral("HomeChip"));
         button->setFocusPolicy(Qt::NoFocus);
@@ -533,9 +531,7 @@ void GameHome::SetChips(std::vector<HomeChip> chips_) {
             SetRow(Row::Chips);
             ActivateChip(column);
         });
-        layout->addWidget(caption, 0, column);
-        layout->addWidget(button, 1, column);
-        chip_captions.push_back(caption);
+        layout->addWidget(button, 0, column);
         chip_buttons.push_back(button);
     }
     layout->setColumnStretch(static_cast<int>(chips.size()), 1);
@@ -635,7 +631,6 @@ void GameHome::LayoutChrome() {
     constexpr int pill_top = 20;
     constexpr int pill_h = 44;
     constexpr int header_h = 66;
-    constexpr int caption_h = 18;
     constexpr int chip_h = 46;
     constexpr int cards_to_chips = 26;
     constexpr int chips_to_hints = 18;
@@ -648,7 +643,7 @@ void GameHome::LayoutChrome() {
     // The bottom options stay at the bottom of the window, above the key hints, and the covers
     // take the room between the header and them.
     const int top_fixed = pill_top;
-    const int chips_block = caption_h + 6 + chip_h;
+    const int chips_block = chip_h;
     const int chips_top = h - bottom_pad - hint_h - chips_to_hints - chips_block;
     const int available = chips_top - cards_to_chips - top_fixed - header_h - 2 * ring_pad;
     card_side = std::clamp(available, 120, max_card_side);
@@ -683,9 +678,6 @@ void GameHome::LayoutChrome() {
             std::clamp((inner_w - (count - 1) * chip_spacing) / count, 64, 136);
         for (QPushButton* button : chip_buttons) {
             button->setFixedWidth(chip_w);
-        }
-        for (QLabel* caption : chip_captions) {
-            caption->setFixedWidth(chip_w);
         }
     }
     hint_bar->setGeometry(side_pad, h - bottom_pad - hint_h, inner_w, hint_h);
