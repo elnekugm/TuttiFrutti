@@ -275,7 +275,12 @@ public:
         painter->setRenderHint(QPainter::Antialiasing);
         painter->setRenderHint(QPainter::SmoothPixmapTransform);
 
-        const QRect card = option.rect.adjusted(ring, ring, -ring, -ring);
+        const QRect cell = option.rect.adjusted(ring, ring, -ring, -ring);
+        // A square card centred in the cell: drawing into the cell's own (wider or taller) rect
+        // stretched the square cover.
+        const int card_side = std::min(cell.width(), cell.height());
+        const QRect card(cell.left() + (cell.width() - card_side) / 2,
+                         cell.top() + (cell.height() - card_side) / 2, card_side, card_side);
         const qreal radius = std::max(8.0, card.width() * 0.045);
         QPainterPath path;
         path.addRoundedRect(QRectF(card), radius, radius);
@@ -602,28 +607,11 @@ void GameHome::RebuildPills() {
     }
     pills.clear();
     pill_menus.clear();
-    if (!menu_bar) {
-        return;
+    // The main window's menu bar is already shown above this view; the pills only repeated it.
+    if (pill_bar != nullptr) {
+        pill_bar->hide();
     }
-    auto* layout = static_cast<QHBoxLayout*>(pill_bar->layout());
-    for (QAction* action : menu_bar->actions()) {
-        QMenu* menu = action->menu();
-        if (menu == nullptr || !action->isVisible()) {
-            continue;
-        }
-        QString text = action->text();
-        text.remove(QLatin1Char{'&'});
-        auto* pill = new QPushButton(text, pill_bar);
-        pill->setObjectName(QStringLiteral("HomePill"));
-        pill->setFocusPolicy(Qt::NoFocus);
-        pill->setMinimumWidth(118);
-        const int index = static_cast<int>(pills.size());
-        connect(pill, &QPushButton::clicked, this, [this, index] { OpenMenu(index); });
-        layout->insertWidget(index, pill);
-        pills.push_back(pill);
-        pill_menus.emplace_back(menu);
-    }
-    focused_pill = std::clamp(focused_pill, 0, std::max(0, static_cast<int>(pills.size()) - 1));
+    focused_pill = 0;
     UpdateFocusStyles();
 }
 
@@ -650,7 +638,8 @@ void GameHome::LayoutChrome() {
     constexpr int bottom_pad = 14;
     ring_pad = 12;
 
-    const int top_fixed = pill_top + pill_h;
+    // The menu pills are hidden: the menu bar above the view already offers these menus.
+    const int top_fixed = pill_top;
     const int chips_block = caption_h + 6 + chip_h;
     const int bottom_fixed = cards_to_chips + chips_block + chips_to_hints + hint_h + bottom_pad;
     const int available = h - top_fixed - header_h - bottom_fixed - 2 * ring_pad;
