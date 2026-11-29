@@ -32,6 +32,7 @@
 #include "common/settings.h"
 #include "common/settings_enums.h"
 #include "video_core/host_vsync.h"
+#include "video_core/gpu_trace/recorder.h"
 #include "video_core/nx2_stutter_trace.h"
 #include "video_core/vulkan_common/nsight_aftermath_tracker.h"
 #include "video_core/vulkan_common/vma.h"
@@ -1266,6 +1267,8 @@ void Device::ReportLoss() const {
         std::this_thread::sleep_for(std::chrono::seconds{15});
     }
     LOG_CRITICAL(Render_Vulkan, "Closing Lichii: the GPU driver lost the Vulkan device");
+    // Write a GPU trace still being recorded before the process dies without a clean shutdown.
+    VideoCommon::GpuTrace::OnGpuShutdown();
     Common::Log::Flush();
 #ifdef _WIN32
     // Skips DLL detach, which runs the GPU driver's teardown on the lost device.
