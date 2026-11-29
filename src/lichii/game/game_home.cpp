@@ -519,25 +519,11 @@ void GameHome::SetChips(std::vector<HomeChip> chips_) {
     }
     chip_buttons.clear();
     chip_captions.clear();
-
-    auto* layout = static_cast<QGridLayout*>(chip_bar->layout());
-    for (size_t i = 0; i < chips.size(); ++i) {
-        auto* button = new QPushButton(chip_bar);
-        button->setObjectName(QStringLiteral("HomeChip"));
-        button->setFocusPolicy(Qt::NoFocus);
-        const int column = static_cast<int>(i);
-        connect(button, &QPushButton::clicked, this, [this, column] {
-            focused_chip = column;
-            SetRow(Row::Chips);
-            ActivateChip(column);
-        });
-        layout->addWidget(button, 0, column);
-        chip_buttons.push_back(button);
+    // The home no longer shows the settings chips: the game's Properties and Configure own them.
+    if (chip_bar != nullptr) {
+        chip_bar->hide();
     }
-    layout->setColumnStretch(static_cast<int>(chips.size()), 1);
-    focused_chip = std::clamp(focused_chip, 0, std::max(0, static_cast<int>(chips.size()) - 1));
     LayoutChrome();
-    RefreshChips();
 }
 
 void GameHome::RefreshChips() {
@@ -631,7 +617,6 @@ void GameHome::LayoutChrome() {
     constexpr int pill_top = 20;
     constexpr int pill_h = 44;
     constexpr int header_h = 66;
-    constexpr int chip_h = 46;
     constexpr int cards_to_chips = 26;
     constexpr int chips_to_hints = 18;
     constexpr int hint_h = 44;
@@ -643,7 +628,7 @@ void GameHome::LayoutChrome() {
     // The bottom options stay at the bottom of the window, above the key hints, and the covers
     // take the room between the header and them.
     const int top_fixed = pill_top;
-    const int chips_block = chip_h;
+    const int chips_block = 0;
     const int chips_top = h - bottom_pad - hint_h - chips_to_hints - chips_block;
     const int available = chips_top - cards_to_chips - top_fixed - header_h - 2 * ring_pad;
     card_side = std::clamp(available, 120, max_card_side);
