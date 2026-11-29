@@ -197,9 +197,11 @@ void TextureCache<P>::RunGarbageCollector(bool out_of_memory, bool at_critical) 
         }();
         ticks_to_destroy =
             EvictionAge(mode_age, min_age, total_used_memory, retention_limit, out_of_memory);
-        // EDEN_NX2_TC_THRASH_GUARD: images the game keeps returning to stay, however far over the
-        // budget the cache is. An allocation that failed needs the memory now.
-        if (!out_of_memory) {
+        // EDEN_NX2_TC_THRASH_GUARD: images the game keeps returning to stay while there is room.
+        // Past the expected usage memory comes first: a floor that kept them there pushed Ocarina's
+        // pot room over an 8 GB card's budget, and the cache paged gigabytes to host memory until
+        // the driver lost the device. An allocation that failed needs the memory now.
+        if (!out_of_memory && total_used_memory < expected_memory) {
             ticks_to_destroy = (std::max)(ticks_to_destroy, thrash_floor);
         }
         num_iterations = aggressive_mode ? 40 : (high_priority_mode ? 20 : 10);

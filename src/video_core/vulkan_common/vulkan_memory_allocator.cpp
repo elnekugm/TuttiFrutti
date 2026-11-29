@@ -17,6 +17,7 @@
 #include <dxgi1_4.h>
 #endif
 
+#include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <string>
@@ -327,6 +328,29 @@ VkResult MemoryAllocator::AllocateImage(const VkImageCreateInfo &ci, bool dedica
         return result;
     }
 
+    // EDEN_NX2_TC_NO_HOST_TARGETS (default 0; with it on an 8 GB card's pot room drew almost
+    // black): a render target VMA placed in host memory (the
+    // device heap over its budget: VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE falls back there without
+    // failing) is dropped instead, so the texture cache collects and retries. Keeping gigabytes of
+    // host-memory render targets ends in a device loss on 8 GB cards (Ocarina's pot room: about
+    // 10 GB paged out, then the driver lost the device).
+    if (!device.IsIntegrated() &&
+        (ci.usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                     VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)) != 0) {
+        static const bool reject_host_targets = [] {
+            const char* value = std::getenv("EDEN_NX2_TC_NO_HOST_TARGETS");
+            return value != nullptr && value[0] == '1';
+        }();
+        if (reject_host_targets) {
+            VkMemoryPropertyFlags flags{};
+            vmaGetAllocationMemoryProperties(allocator, allocation, &flags);
+            if ((flags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) == 0) {
+                vmaDestroyImage(allocator, handle, allocation);
+                pressure_events.fetch_add(1, std::memory_order_relaxed);
+                return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+            }
+        }
+    }
     NoteHostPlacement(allocation, alloc_info.size, true);
 
     // Log GPU memory allocation for images
