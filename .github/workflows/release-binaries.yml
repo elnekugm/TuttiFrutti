@@ -661,7 +661,11 @@ jobs:
           cat > notes.md <<EOF
           TuttiFrutti ${tag}, built automatically from ${GITHUB_SHA}.
 
-          **What's new in 1.7**
+          **What's new in 1.7.1**
+          - **Hotfix: less work on the GPU thread.** A front macro that is not in an instance loop
+            no longer queues a no-op finish: about 1.4M of 1.5M finishes a second only cost a ring
+            entry and a dispatch. Measured as the GPU thread's CPU time, so its effect does not
+            depend on the scene's frame rate. EDEN_NX2_FINISH_ONLY_IN_LOOP=0 restores it.
           - **Ocarina of Time: the pot room no longer crashes.** The texture cache kept dead
             per-frame shadow targets in memory, so on an 8 GB card the VRAM ran out, the emulator
             paged gigabytes to system memory and the driver lost the GPU device. It now frees those
