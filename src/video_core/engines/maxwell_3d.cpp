@@ -2055,10 +2055,16 @@ void Maxwell3D::FrontRunMacro(Core::System& system, VideoCommon::GpuSplit& split
         const char* value = std::getenv("EDEN_NX2_FINISH_ONLY_IN_LOOP");
         return value != nullptr && value[0] == '0';
     }();
-    if (fs.draw_pending && (fs.instance_loop || finish_everywhere)) {
+    // DrawDeferred only flushes a running instance loop, and FinishFrontMacro also consumes the
+    // back's method sink: keep the finish when either has work. The flag itself always clears, or a
+    // later read would think a draw may still be pending.
+    if (fs.draw_pending) {
         fs.draw_pending = false;
-        split.Defer([this, system_ptr = &system] { FinishFrontMacro(*system_ptr); },
-                    VideoCommon::GpuSplit::FastDrawNeutral, VideoCommon::GpuSplit::Writes::Caches);
+        if (fs.instance_loop || fs.sink_pending || finish_everywhere) {
+            split.Defer([this, system_ptr = &system] { FinishFrontMacro(*system_ptr); },
+                        VideoCommon::GpuSplit::FastDrawNeutral,
+                        VideoCommon::GpuSplit::Writes::Caches);
+        }
     }
     if (FrontVerifyEnabled() && (++fs.calls & 4095) == 0) [[unlikely]] {
         FrontVerify(split, fs);
