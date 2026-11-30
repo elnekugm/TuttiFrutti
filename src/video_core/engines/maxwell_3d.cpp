@@ -2413,6 +2413,20 @@ void Maxwell3D::FrontDmaRead(VideoCommon::GpuSplit& split, FrontState& fs, u32 m
     // GpuSplit::WaitForWrites). Past it no entry can make them GPU-written or add reports there,
     // so the caches have nothing to write out unless they already hold it now.
     const bool waited = split.WaitForWrites(memory_manager, source, read_bytes);
+    // EDEN_NX2_MACRO_DMA_WRITEOUT=1: words the GPU wrote and the back's caches still hold are
+    // written out before the read, which is what a failed macro needs without the full drain
+    // EDEN_NX2_MACRO_DMA_DRAIN does for every read (Kirby Air Riders' macro-fed lists).
+    static const bool writeout_gpu_words = [] {
+        const char* const env = std::getenv("EDEN_NX2_MACRO_DMA_WRITEOUT");
+        return env != nullptr && env[0] != '0';
+    }();
+    bool gpu_written_words = false;
+    if (writeout_gpu_words) {
+        for (GPUVAddr page = source & ~GPUVAddr{0xfff}; page < source + read_bytes; page += 0x1000) {
+            const auto device = memory_manager.GpuToCpuAddress(page);
+            gpu_written_words |= device && Tegra::Nx2IsGpuWritten(*device);
+        }
+    }
     // A macro whose front run failed may count on words the back has not written yet: from its
     // first failure its reads drain the split, as EDEN_NX2_MACRO_DMA_DRAIN does for every read.
     const bool failed_macro = FrontDrainedMacros().contains(macro);
@@ -2422,6 +2436,12 @@ void Maxwell3D::FrontDmaRead(VideoCommon::GpuSplit& split, FrontState& fs, u32 m
         VideoCommon::QueryDma::HoldsReports(memory_manager, *rasterizer, source, read_bytes);
     if (drained) {
         write_out();
+    } else if (gpu_written_words) {
+        split.Run(
+            [memory = &memory_manager, source, read_bytes] {
+                memory->FlushRegion(source, read_bytes, VideoCommon::CacheType::BufferCache);
+            },
+            VideoCommon::DrainSite::MacroDmaFlush);
     }
     AsyncReadback::CountDmaRead(waited || drained, drained, AsyncReadback::Now() - wait_start);
     if (VideoCommon::Nx2Profile::Enabled()) {
