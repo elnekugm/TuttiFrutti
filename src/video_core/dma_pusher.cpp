@@ -524,6 +524,12 @@ bool DmaPusher::Step() {
         if (fetch_drain && g_nx2_ampere.load(std::memory_order_relaxed)) {
             VideoCommon::GpuSplit::Get().Drain(VideoCommon::DrainSite::FetchDrain);
         }
+        // EDEN_NX2_LIST_COPIES_WAIT=1: a GPU-written entry waits for the dispatches and copies the
+        // split noted before it, instead of being copied as the page is now.
+        static const bool list_copies_wait = [] {
+            const char* const env = std::getenv("EDEN_NX2_LIST_COPIES_WAIT");
+            return env != nullptr && env[0] != '0';
+        }();
         bool gpu_written = IsGpuWrittenCommands(dma_state.dma_get,
                                                  size_t{header.size} * sizeof(u32));
         if (subchannels[dma_state.subchannel] && dma_state.method_count) {
@@ -601,11 +607,16 @@ bool DmaPusher::Step() {
         // Safe reads wait for all of the work before that wait, draws included: a queued draw may
         // write the list's page for the first time.
         if (auto& split = VideoCommon::GpuSplit::Get();
-            split.Active() && (safe_reads || !gpu_written)) {
+            split.Active() && (safe_reads || !gpu_written || list_copies_wait)) {
             if (safe_reads) {
                 split.WaitForSync();
-            } else {
+            } else if (!gpu_written) {
                 split.WaitForSyncedWriters();
+            } else {
+                // A GPU-written page can be rewritten every frame by compute, and this path reads
+                // it as it is now: without this wait the front copies the previous frame's
+                // records and the game's macros read them as draw counts (Kirby Air Riders).
+                split.WaitForWriters();
             }
             gpu_written =
                 IsGpuWrittenCommands(dma_state.dma_get, size_t{header.size} * sizeof(u32));
