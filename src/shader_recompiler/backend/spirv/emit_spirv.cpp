@@ -167,18 +167,20 @@ constexpr u32 LoopSafetyIterations = 0x2000;
 /// Back-edges one invocation may take across every loop, with EDEN_NX2_LOOP_TOTAL_BUDGET.
 /// A loop nested in another one gets the whole per-loop count on every entry, so the deepest
 /// nesting bounds the total only by LoopSafetyIterations^depth: a broken list then spins the GPU
-/// for seconds and the driver loses the device (Kirby Air Riders, where the walk never ends). Zero
-/// is off. Values under 4096 mean the default, so EDEN_NX2_LOOP_TOTAL_BUDGET=1 enables it.
+/// for seconds and the driver loses the device (Kirby Air Riders, where the walk never ends). The
+/// default is twice LoopSafetyIterations^2, so no loop nested at most two deep can reach it: only
+/// a third level, whose bound would otherwise be 8192^3, is cut. Zero is off. Values under 4096
+/// mean the default, so EDEN_NX2_LOOP_TOTAL_BUDGET=1 enables it.
 u32 TotalLoopBudget() {
     static const u32 budget = [] {
         const char* const env{std::getenv("EDEN_NX2_LOOP_TOTAL_BUDGET")};
         if (env == nullptr) {
             return 0u;
         }
-        constexpr u32 default_budget{1u << 20};
+        constexpr u32 default_budget{2u << 26};
         const unsigned long value{std::strtoul(env, nullptr, 10)};
         const u32 chosen{value < 4096ul ? default_budget : static_cast<u32>(value)};
-        LOG_INFO(Shader, "Loop total budget: {} back-edges per invocation", chosen);
+        LOG_INFO(HW_GPU, "Loop total budget: {} back-edges per invocation", chosen);
         return chosen;
     }();
     return budget;

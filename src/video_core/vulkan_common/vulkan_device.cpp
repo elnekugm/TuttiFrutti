@@ -692,9 +692,18 @@ Device::Device(VkInstance instance_, vk::PhysicalDevice physical_, VkSurfaceKHR 
     if (is_nvidia) {
         const auto arch = GetNvidiaArch();
         if (arch >= NvidiaArchitecture::Arch_AmpereOrNewer) {
-            LOG_WARNING(Render_Vulkan, "Ampere and newer have broken float16 math");
-            host_float16_supported = features.shader_float16_int8.shaderFloat16;
-            features.shader_float16_int8.shaderFloat16 = false;
+            // EDEN_NX2_NV_FLOAT16=1 keeps the hardware float16 the driver reports, for the A/B of
+            // lighting that diverges when guest float16 runs as float32: darker or missing
+            // specular on Ampere and newer (Lichii #2033, #2045, #2035).
+            static const bool keep_float16 = std::getenv("EDEN_NX2_NV_FLOAT16") != nullptr;
+            if (keep_float16) {
+                LOG_WARNING(Render_Vulkan,
+                            "Ampere and newer: hardware float16 kept by EDEN_NX2_NV_FLOAT16");
+            } else {
+                LOG_WARNING(Render_Vulkan, "Ampere and newer have broken float16 math");
+                host_float16_supported = features.shader_float16_int8.shaderFloat16;
+                features.shader_float16_int8.shaderFloat16 = false;
+            }
         }
 
         // Use hardware depth/stencil blits instead when available
