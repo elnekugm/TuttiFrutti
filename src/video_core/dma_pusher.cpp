@@ -524,11 +524,12 @@ bool DmaPusher::Step() {
         if (fetch_drain && g_nx2_ampere.load(std::memory_order_relaxed)) {
             VideoCommon::GpuSplit::Get().Drain(VideoCommon::DrainSite::FetchDrain);
         }
-        // EDEN_NX2_LIST_COPIES_WAIT=1: a GPU-written entry waits for the dispatches and copies the
-        // split noted before it, instead of being copied as the page is now.
+        // EDEN_NX2_LIST_COPIES_WAIT: a GPU-written entry waits for the dispatches and copies the split
+        // noted before it, instead of being copied as the page is now. On by default; =0 restores
+        // copying at once (Kirby Air Riders' macros read the previous frame's records as counts).
         static const bool list_copies_wait = [] {
             const char* const env = std::getenv("EDEN_NX2_LIST_COPIES_WAIT");
-            return env != nullptr && env[0] != '0';
+            return env == nullptr || env[0] != '0';
         }();
         bool gpu_written = IsGpuWrittenCommands(dma_state.dma_get,
                                                  size_t{header.size} * sizeof(u32));

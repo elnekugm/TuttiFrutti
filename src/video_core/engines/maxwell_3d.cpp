@@ -2413,12 +2413,13 @@ void Maxwell3D::FrontDmaRead(VideoCommon::GpuSplit& split, FrontState& fs, u32 m
     // GpuSplit::WaitForWrites). Past it no entry can make them GPU-written or add reports there,
     // so the caches have nothing to write out unless they already hold it now.
     const bool waited = split.WaitForWrites(memory_manager, source, read_bytes);
-    // EDEN_NX2_MACRO_DMA_WRITEOUT=1: words the GPU wrote and the back's caches still hold are
+    // EDEN_NX2_MACRO_DMA_WRITEOUT: words the GPU wrote and the back's caches still hold are
     // written out before the read, which is what a failed macro needs without the full drain
-    // EDEN_NX2_MACRO_DMA_DRAIN does for every read (Kirby Air Riders' macro-fed lists).
+    // EDEN_NX2_MACRO_DMA_DRAIN does for every read (Kirby Air Riders' macro-fed lists). On by
+    // default; =0 restores reading whatever the caches left in guest memory.
     static const bool writeout_gpu_words = [] {
         const char* const env = std::getenv("EDEN_NX2_MACRO_DMA_WRITEOUT");
-        return env != nullptr && env[0] != '0';
+        return env == nullptr || env[0] != '0';
     }();
     bool gpu_written_words = false;
     if (writeout_gpu_words) {
