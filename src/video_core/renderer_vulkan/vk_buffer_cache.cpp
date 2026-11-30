@@ -149,6 +149,8 @@ Buffer::Buffer(BufferCacheRuntime& runtime, DAddr cpu_addr_, u64 size_bytes_,
     if (device->IsBufferDeviceAddressSupported()) {
         device_address = device->GetLogical().GetBufferDeviceAddress(*buffer);
         VideoCommon::GpuAddressProbe::Add(device_address, SizeBytes(), CpuAddr());
+    } else {
+        VideoCommon::GpuAddressProbe::NoteUnsupported();
     }
 }
 

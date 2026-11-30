@@ -42,6 +42,17 @@ inline void Add(u64 address, u64 size, u64 guest) {
         Range{address, size, guest};
 }
 
+/// Logs once when buffers carry no device address, so a probe that sees no ranges says why.
+inline void NoteUnsupported() {
+    static std::atomic<bool> logged{};
+    if (!g_enabled || logged.exchange(true)) {
+        return;
+    }
+    LOG_CRITICAL(Render_Vulkan,
+                 "GPU address probe: buffers carry no device address on this device, so the fault "
+                 "address cannot be compared with them");
+}
+
 /// Logs the ranges that hold `fault`, or the ones closest below it when none does.
 inline void DumpNear(u64 fault) {
     if (!g_enabled || fault < 0x1000) {
