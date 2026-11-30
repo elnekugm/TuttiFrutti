@@ -397,6 +397,11 @@ bool Maxwell3D::IsFastDrawNeutralMethod(u32 method) {
     }
 }
 
+bool Maxwell3D::IsMethodBreakNeutral(u32 method) {
+    return DrawManager::IsInstanceLoopMethod(method) || IsFastDrawDeltaMethod(method) ||
+           IsFastDrawNeutralMethod(method);
+}
+
 bool Maxwell3D::IsFastDrawReportOperand(u32 method) {
     // SET_MME_MEM_ADDRESS_A/B and the data RAM address: only the macro engine's memory reads use
     // them, and what a macro does with the words reaches the engine as writes of its own.
@@ -450,8 +455,17 @@ bool Maxwell3D::IsFastDrawDeltaMethod(u32 method) {
 }
 
 void Maxwell3D::ProcessMethodCall(u32 method, u32 argument, u32 nonshadow_argument, bool is_last_call) {
-    if (!DrawManager::IsInstanceLoopMethod(method) && !IsFastDrawDeltaMethod(method) &&
-        !IsFastDrawNeutralMethod(method)) {
+    // This runs per method, millions of times a second: tabulate the method-only checks once.
+    static const auto break_neutral = [] {
+        std::array<bool, Regs::NUM_REGS> table{};
+        for (u32 index = 0; index < Regs::NUM_REGS; ++index) {
+            table[index] = IsMethodBreakNeutral(index);
+        }
+        return table;
+    }();
+    const bool neutral = method < break_neutral.size() ? break_neutral[method]
+                                                       : IsMethodBreakNeutral(method);
+    if (!neutral) {
         VideoCommon::Nx2FastDraw::Break(VideoCommon::Nx2FastDraw::Reason::Method, method);
     }
     if (GetNativeMacroEngine().native_turing && method == MAXWELL3D_REG_INDEX(clear_surface)) {
