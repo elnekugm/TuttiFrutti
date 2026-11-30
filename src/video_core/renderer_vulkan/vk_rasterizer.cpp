@@ -2435,6 +2435,24 @@ void RasterizerVulkan::Draw(bool is_indexed, u32 instance_count) {
             }
             return;
         }
+        // A small count with a huge instance count slips past the check above and still runs that
+        // many invocations: Kirby Air Riders' list walk is truncated by the loop safety counter,
+        // the 3D macros read the records it never wrote as 45399 x 45399, and the GPU runs two
+        // billion vertices until it faults. The same garbage check caps the product.
+        static const bool limit_instances =
+            std::getenv("EDEN_NX2_DRAW_INSTANCE_LIMIT") != nullptr;
+        constexpr u64 MaxInstancedVertices = u64{1} << 28;
+        if (limit_instances && instance_count > 1 &&
+            (first + count) * u64{instance_count} > MaxInstancedVertices) {
+            static std::atomic<u32> skipped_instanced{};
+            if (skipped_instanced.fetch_add(1, std::memory_order_relaxed) < 16) {
+                LOG_WARNING(HW_GPU,
+                            "Draw skipped: {} {} from {} x{} instances (past {} vertices)",
+                            count, is_indexed ? "indices" : "vertices", first, instance_count,
+                            MaxInstancedVertices);
+            }
+            return;
+        }
     }
     if (TryNx2IndirectReset(is_indexed, instance_count)) {
         return;
