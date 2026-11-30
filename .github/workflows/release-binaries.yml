@@ -93,8 +93,8 @@ jobs:
         run: |
           set -euo pipefail
           tag="${{ inputs.release_tag }}"
-          if [[ ! "$tag" =~ ^(build-)?[0-9]+(\.[0-9]+)*$ ]]; then
-            echo "::error::release_tag must look like 1.7, build-1.7 or build-1.7.1, got '$tag'"
+          if [[ ! "$tag" =~ ^build-[0-9]+(\.[0-9]+)*$ ]]; then
+            echo "::error::release_tag must look like build-1, build-1.5 or build-1.5.1, got '$tag'"
             exit 1
           fi
           if [[ -n "${{ inputs.platforms }}" ]]; then
@@ -661,11 +661,12 @@ jobs:
           cat > notes.md <<EOF
           TuttiFrutti ${tag}, built automatically from ${GITHUB_SHA}.
 
-          **What's new in 1.7.1**
-          - **Hotfix: less work on the GPU thread.** A front macro that is not in an instance loop
-            no longer queues a no-op finish: about 1.4M of 1.5M finishes a second only cost a ring
-            entry and a dispatch. Measured as the GPU thread's CPU time, so its effect does not
-            depend on the scene's frame rate. EDEN_NX2_FINISH_ONLY_IN_LOOP=0 restores it.
+          **What's new in 1.8**
+          - **Less work on the GPU thread.** A front macro that is not in an instance loop no
+            longer queues a no-op finish: about 1.4M of 1.5M finishes a second only cost a ring
+            entry and a dispatch. The per-method fast-draw checks are a table lookup now too, about
+            7% less CPU per method. Measured as the GPU thread's CPU time, so it does not depend on
+            the scene's frame rate. EDEN_NX2_FINISH_ONLY_IN_LOOP=0 restores the old finish.
           - **Ocarina of Time: the pot room no longer crashes.** The texture cache kept dead
             per-frame shadow targets in memory, so on an 8 GB card the VRAM ran out, the emulator
             paged gigabytes to system memory and the driver lost the GPU device. It now frees those

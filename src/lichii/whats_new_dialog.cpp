@@ -69,15 +69,14 @@ WhatsNewDialog::WhatsNewDialog(QWidget* parent) : QDialog(parent) {
     header->addWidget(logo, 0, Qt::AlignTop);
     auto* const titles = new QVBoxLayout;
     titles->setSpacing(3);
-    auto* const title = new QLabel(tr("What's new in TuttiFrutti 1.7"));
+    auto* const title = new QLabel(tr("What's new in TuttiFrutti 1.8"));
     title->setObjectName(QStringLiteral("WhatsNewTitle"));
     QFont title_font = title->font();
     title_font.setBold(true);
     title_font.setPointSizeF(title_font.pointSizeF() * 1.35);
     title->setFont(title_font);
     auto* const subtitle = new QLabel(
-        tr("Emulation fixes, a lighter import and a squarer library. Menus and shortcuts are where "
-           "they were."));
+        tr("Steadier GPU work on top of 1.7's fixes. Menus and shortcuts are where they were."));
     subtitle->setObjectName(QStringLiteral("WhatsNewText"));
     subtitle->setWordWrap(true);
     titles->addWidget(title);
@@ -85,6 +84,11 @@ WhatsNewDialog::WhatsNewDialog(QWidget* parent) : QDialog(parent) {
     header->addLayout(titles, 1);
     body->addLayout(header);
 
+    body->addWidget(Item(QStringLiteral("sliders"), tr("Less work on the GPU thread"),
+                         tr("A front macro outside an instance loop no longer queues a no-op finish "
+                            "(about 1.4M a second), and the per-method fast-draw checks are a table "
+                            "lookup now, about 7% less CPU per method: steadier frame times. "
+                            "EDEN_NX2_FINISH_ONLY_IN_LOOP=0 restores the old finish.")));
     body->addWidget(Item(QStringLiteral("gamepad"), tr("Ocarina of Time: the pot room is playable"),
                          tr("The texture cache kept dead per-frame render targets in memory, so an "
                             "8 GB card ran out of VRAM, paged gigabytes to system memory and lost "
