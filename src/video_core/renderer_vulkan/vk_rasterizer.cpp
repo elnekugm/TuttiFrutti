@@ -2439,8 +2439,11 @@ void RasterizerVulkan::Draw(bool is_indexed, u32 instance_count) {
         // many invocations: Kirby Air Riders' list walk is truncated by the loop safety counter,
         // the 3D macros read the records it never wrote as 45399 x 45399, and the GPU runs two
         // billion vertices until it faults. The same garbage check caps the product.
-        static const bool limit_instances =
-            std::getenv("EDEN_NX2_DRAW_INSTANCE_LIMIT") != nullptr;
+        static const bool limit_instances = [] {
+            const bool on = std::getenv("EDEN_NX2_DRAW_INSTANCE_LIMIT") != nullptr;
+            LOG_INFO(HW_GPU, "Draw instance limit: {}", on ? "on" : "off");
+            return on;
+        }();
         constexpr u64 MaxInstancedVertices = u64{1} << 28;
         if (limit_instances && instance_count > 1 &&
             (first + count) * u64{instance_count} > MaxInstancedVertices) {

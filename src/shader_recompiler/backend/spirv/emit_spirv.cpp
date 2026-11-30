@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <algorithm>
+#include <cstdlib>
 #include <span>
 #include <tuple>
 #include <type_traits>
@@ -163,6 +164,26 @@ Id TypeId(const EmitContext& ctx, IR::Type type) {
 /// Back-edges a loop's safety check lets through each time the loop is entered
 constexpr u32 LoopSafetyIterations = 0x2000;
 
+/// Back-edges one invocation may take across every loop, with EDEN_NX2_LOOP_TOTAL_BUDGET.
+/// A loop nested in another one gets the whole per-loop count on every entry, so the deepest
+/// nesting bounds the total only by LoopSafetyIterations^depth: a broken list then spins the GPU
+/// for seconds and the driver loses the device (Kirby Air Riders, where the walk never ends). Zero
+/// is off. Values under 4096 mean the default, so EDEN_NX2_LOOP_TOTAL_BUDGET=1 enables it.
+u32 TotalLoopBudget() {
+    static const u32 budget = [] {
+        const char* const env{std::getenv("EDEN_NX2_LOOP_TOTAL_BUDGET")};
+        if (env == nullptr) {
+            return 0u;
+        }
+        constexpr u32 default_budget{1u << 20};
+        const unsigned long value{std::strtoul(env, nullptr, 10)};
+        const u32 chosen{value < 4096ul ? default_budget : static_cast<u32>(value)};
+        LOG_INFO(Shader, "Loop total budget: {} back-edges per invocation", chosen);
+        return chosen;
+    }();
+    return budget;
+}
+
 void Traverse(EmitContext& ctx, IR::Program& program) {
     IR::Block* current_block{};
     // Safety counters are set again where their loop exits, so that each entry of the loop gets
@@ -170,6 +191,9 @@ void Traverse(EmitContext& ctx, IR::Program& program) {
     // otherwise got only what was left of its count (Kirby Air Riders' list builders ran out
     // mid-race and the records they never wrote kept vertex-like data its draws then read).
     std::vector<std::pair<const IR::Block*, Id>> counter_resets;
+    const u32 total_budget{TotalLoopBudget()};
+    Id total_counter{};
+    bool total_counter_ready{};
     for (const IR::AbstractSyntaxNode& node : program.syntax_list) {
         switch (node.type) {
         case IR::AbstractSyntaxNode::Type::Block: {
@@ -238,6 +262,23 @@ void Traverse(EmitContext& ctx, IR::Program& program) {
                     ctx.OpSGreaterThanEqual(ctx.U1, new_counter, ctx.u32_zero_value)};
                 cond = ctx.OpLogicalAnd(ctx.U1, cond, safety_cond);
                 counter_resets.emplace_back(node.data.repeat.merge, safety_counter);
+            }
+            if (total_budget != 0) {
+                if (!total_counter_ready) {
+                    const Id pointer_type{ctx.TypePointer(spv::StorageClass::Private, ctx.U32[1])};
+                    total_counter = ctx.AddGlobalVariable(pointer_type, spv::StorageClass::Private,
+                                                         ctx.Const(total_budget));
+                    if (ctx.profile.supported_spirv >= 0x00010400) {
+                        ctx.interfaces.push_back(total_counter);
+                    }
+                    total_counter_ready = true;
+                }
+                const Id old_total{ctx.OpLoad(ctx.U32[1], total_counter)};
+                const Id new_total{ctx.OpISub(ctx.U32[1], old_total, ctx.Const(1u))};
+                ctx.OpStore(total_counter, new_total);
+                const Id total_cond{
+                    ctx.OpSGreaterThanEqual(ctx.U1, new_total, ctx.u32_zero_value)};
+                cond = ctx.OpLogicalAnd(ctx.U1, cond, total_cond);
             }
             const Id loop_header_label{node.data.repeat.loop_header->Definition<Id>()};
             const Id merge_label{node.data.repeat.merge->Definition<Id>()};
