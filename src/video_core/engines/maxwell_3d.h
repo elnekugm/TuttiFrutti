@@ -3310,8 +3310,6 @@ public:
     /// Executable methods whose work leaves what a draw resolves to alone (counter resets, the
     /// render enable condition): fast draw records nothing for them.
     static bool IsFastDrawNeutralMethod(u32 method);
-    /// The three checks ProcessMethodCall makes per method (tabulated once).
-    static bool IsMethodBreakNeutral(u32 method);
     /// Registers only a report or a macro memory read takes as operands.
     static bool IsFastDrawReportOperand(u32 method);
     void NoteFastDrawConstantData(GPUVAddr begin, GPUVAddr end);
