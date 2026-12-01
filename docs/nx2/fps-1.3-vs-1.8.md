@@ -1,0 +1,74 @@
+# fps: 1.3 against 1.8 (Ocarina of Time, znver3 PGO)
+
+A player reported more fps on 1.3 than on 1.8. It is real, it is not the PGO/znver3
+difference, and most of it is older than 1.8.
+
+## How it was measured
+
+Four znver3 PGO release builds, same `user` (config, keys, `nand`), same settings, and the
+same save and spot in Ocarina of Time, standing still. `EDEN_NX2_GPU_PROFILE=1`; the
+comparison uses the GPU back thread's CPU per frame (`host_cpu_busy_ms_per_s` over
+`present N/s`), which does not move with the scene's frame rate or heat.
+
+| build | presents/s | CPU per frame | vs previous |
+|---|---|---|---|
+| 1.3 | 79 | 12.26 ms | — |
+| 1.5 | 76 | 12.68 ms | +0.42 |
+| 1.6 | 76 | 12.50 ms | −0.18 (noise) |
+| 1.7 | 73 | 13.31 ms | **+0.81** |
+| 1.8 | 72 | 13.50 ms | +0.19 (noise) |
+
+**+1.24 ms per frame from 1.3 to 1.8, about −9% of fps.** 65% of it is 1.6 → 1.7.
+
+Draws per frame are the same in every build (2 014–2 090) and methods per frame are the
+same (90 780–91 808), so this is not more work.
+
+## It is cost per call, not more calls
+
+1.6 against 1.7, calls per draw and cost per call:
+
+| zone | calls/draw | ns per call, 1.6 → 1.7 |
+|---|---|---|
+| bind stage buffers | 2.05 → 2.05 | 358.6 → 405.5 (+13%) |
+| update buffers | 1.00 → 1.00 | 362.3 → 399.1 (+10%) |
+| read handles | 1.00 → 1.00 | 321.1 → 352.1 (+10%) |
+| configure draw | 1.00 → 1.00 | 47.7 → 65.5 (+37%) |
+| render targets | 1.00 → 1.00 | 97.4 → 121.1 (+24%) |
+| draw | 1.00 → 1.00 | 744.3 → 734.2 (−1%) |
+
+All five live in `GraphicsPipeline::Configure*` in `vk_graphics_pipeline.cpp`, which grew
++304 lines in that window with the render follower (`#2319`, `#2425`) and the two
+`BufferArena::SideScope` lines of `#2539`.
+
+## What was tested and ruled out
+
+Every one of these was measured with a **same-build A/B** (same binary family, one thing
+changed), so a null result is trustworthy; comparing different sessions is not, it carries
+about 1.4% of noise.
+
+| candidate | how | result |
+|---|---|---|
+| `ProcessMethodCall` table (`0870a89b00`) | ran with and without it | 45.06 → 44.81 ns per method, noise. The table is 3.5 KiB (`NUM_REGS = 0xE00`), not the 64 KiB its `static` suggested, and its guard check is not measurable. |
+| Handle and constant-buffer tables | `EDEN_NX2_HANDLE_TABLES=0 EDEN_NX2_CBUF_TABLES=0` | CPU per frame 16.60 → 16.50; `bind stage buffers` 1.94 → 1.93. |
+| `#2262` declared sizes of native NVN descriptors | `EDEN_NX2_NVN_DECLARED_SIZES=0` | 16.50 → 16.42; `bind` 1.93 → 1.91. |
+| `#2539` `BufferArena::SideScope` in the configure path | read the code | two relaxed atomic loads per call. |
+| The follower's `make_shared<const std::vector<DescriptorUpdateEntry>>` | read the code | only under `can_defer`, that is, with the follower on. |
+| `PreparedBinding` copied per call | read the code | passed by const reference, and its `rescaling` array is 6 words. |
+
+## What is left
+
+The refactor split `Configure` into `ConfigureImpl`/`ConfigureDelta` and routed the
+non-deferred path through `RecordPreparedBinding`. That is a code-generation change: the
+same calls cost 10-37% more. Confirming it means either restoring a single `Configure`
+for the non-deferred path and re-measuring, or bisecting the three follower commits with a
+revert. Both are multi-build work with no guarantee: the diff says the code is there, not
+that it is the cause.
+
+## Notes for whoever continues
+
+- Use releases of the same CPU variant (znver3 here) and the same `user` directory. Mixing
+  the local non-PGO build with a release measures the compiler, not the code.
+- The stable measure is CPU per frame from `EDEN_NX2_GPU_PROFILE=1`, never fps between
+  sessions.
+- The local build is non-PGO, so its absolute numbers are worse everywhere; use it only for
+  same-build A/Bs.
