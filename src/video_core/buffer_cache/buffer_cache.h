@@ -4769,7 +4769,13 @@ Binding BufferCache<P>::StorageBufferBinding(GPUVAddr ssbo_addr, u32 cbuf_index,
                 const u32 bare = (std::min)(memory_layout_size, static_cast<u32>(8_MiB));
                 // A declared size only extends the binding: a smaller one keeps the bare range, as
                 // the word after a bare pointer is not always a size.
-                if (sized && next_qword_is_size && packed_size > bare) {
+                // EDEN_NX2_NVN_DECLARED_SIZES=0: keep the bare 8 MiB range, as before #2262, to
+                // A/B its cost (bigger bindings mean more range to process and join per draw).
+                static const bool declared_sizes = [] {
+                    const char* const env = std::getenv("EDEN_NX2_NVN_DECLARED_SIZES");
+                    return env == nullptr || env[0] != '0';
+                }();
+                if (declared_sizes && sized && next_qword_is_size && packed_size > bare) {
                     return (std::min)(packed_size, limit);
                 }
                 // Mario Kart World's lighting passes read past 8 MiB from theirs, inside the size
