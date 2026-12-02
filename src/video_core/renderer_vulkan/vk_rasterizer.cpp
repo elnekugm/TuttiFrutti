@@ -2231,6 +2231,28 @@ bool RasterizerVulkan::TryUnlendDraw(bool is_indexed, u32 instance_count) {
     pipeline->SetEngine(maxwell3d, gpu_memory);
     const u32 repack_dirty = buffer_cache_runtime.SetVertexRepackLayout(
         maxwell3d->regs, pipeline->HasDynamicVertexInput());
+    if (buffer_cache_runtime.AnyVertexRepacked()) {
+        lock.unlock();
+        return lend(Reason::Repack);
+    }
+    buffer_cache.BeginGraphicsUniforms(nullptr);
+    uniform_writes_lost = taken_delta_unconsumed = false;
+    UnlentDraw draw{
+        .rasterizer = this,
+        .engine = maxwell3d,
+        .pipeline = pipeline,
+        .params = params,
+        .fast_delta = fast_delta,
+    };
+    {
+        Profile::Scope scope{Profile::Zone::Configure};
+        const BufferArena::Collect collect{draw.half.commands};
+        pipeline->ConfigureBack(is_indexed, draw.half, UnlendCapture());
+    }
+    buffer_cache.NoteWorkRecorded(false);
+    lock.unlock();
+    // Everything below reads the engine's registers, which are this thread's, and nothing the buffer
+    // cache holds: the lock above covers only the draw's buffer half.
     if (repack_dirty) {
         auto& flags = maxwell3d->dirty.flags;
         flags[VideoCommon::Dirty::VertexBuffers] = true;
@@ -2241,10 +2263,6 @@ bool RasterizerVulkan::TryUnlendDraw(bool is_indexed, u32 instance_count) {
             }
         }
     }
-    if (buffer_cache_runtime.AnyVertexRepacked()) {
-        lock.unlock();
-        return lend(Reason::Repack);
-    }
     // GPURender can submit before it plays the draw, and a new command buffer has no vertex
     // buffers: bind every enabled one (the bindings stay resolved while VertexBuffers is clear).
     for (u32 binding = 0; binding < Maxwell::NumVertexArrays; ++binding) {
@@ -2253,29 +2271,13 @@ bool RasterizerVulkan::TryUnlendDraw(bool is_indexed, u32 instance_count) {
     if (!maxwell3d->render_view_writes) {
         maxwell3d->render_view_writes = std::make_unique<View::Writes>(*maxwell3d);
     }
-    UnlentDraw draw{
-        .rasterizer = this,
-        .engine = maxwell3d,
-        .pipeline = pipeline,
-        .view = maxwell3d->render_view_writes->Pack(*maxwell3d, true),
-        .half = {},
-        .params = params,
-        .fast_delta = fast_delta,
-    };
+    // The packet copies the engine's registers and nothing the buffer cache holds, so it is packed
+    // outside the lock: GPURender only waits for the slow part, the buffer half just above.
+    draw.view = maxwell3d->render_view_writes->Pack(*maxwell3d, true);
     if (fast_delta) {
         maxwell3d->render_view_writes->KeyWordsSeen();
         unlent_lookup = {maxwell3d, pipeline_cache.GraphicsLookups(), draw_state.topology};
     }
-    buffer_cache.BeginGraphicsUniforms(nullptr);
-    uniform_writes_lost = taken_delta_unconsumed = false;
-    {
-        Profile::Scope scope{Profile::Zone::Configure};
-        const BufferArena::Collect collect{draw.half.commands};
-        pipeline->ConfigureBack(is_indexed, draw.half, UnlendCapture());
-    }
-    draw.ocarina = CaptureOcarinaFacts(pipeline->ShaderHashes()[1], is_indexed, false);
-    buffer_cache.NoteWorkRecorded(false);
-    lock.unlock();
     draw.half.stamp = buffer_cache_runtime.Arena().CloseCollected();
     // What GPURender consumes goes in the packet, raised by events: the back's copy starts over.
     draw.view.raised |= start_flags | (maxwell3d->dirty.flags & forwarded);
@@ -2312,6 +2314,11 @@ void RasterizerVulkan::PlayUnlentDraw(UnlentDraw& draw) {
     }
     std::scoped_lock lock{texture_cache.mutex};
     GraphicsPipeline& pipeline = *draw.pipeline;
+    // The Ocarina facts read the texture cache, which this thread holds: capturing them here keeps
+    // the back off it, so the two halves never wait for each other on that lock.
+    if (draw.ocarina == nullptr) {
+        draw.ocarina = CaptureOcarinaFacts(pipeline.ShaderHashes()[1], draw.params.is_indexed, false);
+    }
     bool configured;
     {
         Profile::Scope scope{Profile::Zone::Configure};
