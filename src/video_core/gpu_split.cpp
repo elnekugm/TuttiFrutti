@@ -1086,8 +1086,8 @@ size_t GpuSplit::Execute(const u64* entry, size_t words) {
             return (head & HasSegment) != 0 ? 2 : 1;
         }
         if (engine->fast_maxwell3d) {
-            // Nx2Perf: as below without the profile zones (off with fast_maxwell3d) and the
-            // virtual call.
+            // Nx2Perf: what is below without the virtual call, with the profile's zones kept so a
+            // profiled run measures this path and not the slow one it used to force.
             auto* const maxwell3d = static_cast<Maxwell3D*>(engine);
             constexpr u32 cb_data = MAXWELL3D_REG_INDEX(const_buffer.buffer);
             if (method - cb_data < 16 && (head & HasSegment) == 0) {
@@ -1110,24 +1110,31 @@ size_t GpuSplit::Execute(const u64* entry, size_t words) {
                     ++count;
                 }
                 maxwell3d->ConsumeSink(*system);
-                if (count == 1) {
-                    maxwell3d->CallMethod(*system, method, argument, true);
-                } else {
-                    maxwell3d->CallConstBufferWords(*system, methods.data(), arguments.data(),
-                                                    count);
+                {
+                    const Nx2Profile::Scope method_scope{Nx2Profile::Zone::Method};
+                    if (count == 1) {
+                        maxwell3d->CallMethod(*system, method, argument, true);
+                    } else {
+                        maxwell3d->CallConstBufferWords(*system, methods.data(), arguments.data(),
+                                                        count);
+                    }
                 }
                 return count;
             }
             if ((head & Direct) != 0) {
                 maxwell3d->ConsumeSink(*system);
+                const Nx2Profile::Scope method_scope{Nx2Profile::Zone::Method};
                 maxwell3d->CallMethod(*system, method, argument, true);
             } else if (!maxwell3d->execution_mask[method]) {
+                // A register write the front sent on its own (not in a state block): the back only
+                // keeps it for later, and writing it costs too little to time.
                 maxwell3d->method_sink.emplace_back(method, argument);
             } else {
                 maxwell3d->ConsumeSink(*system);
                 if ((head & HasSegment) != 0) {
                     maxwell3d->current_dma_segment = entry[1];
                 }
+                const Nx2Profile::Scope method_scope{Nx2Profile::Zone::Method};
                 maxwell3d->CallMethod(*system, method, argument, (head & IsLast) != 0);
             }
             return (head & HasSegment) != 0 ? 2 : 1;
@@ -1172,6 +1179,7 @@ size_t GpuSplit::Execute(const u64* entry, size_t words) {
         const u32 count = static_cast<u32>(head >> 32);
         const u32 last_break = (head & HasBreak) != 0 ? static_cast<u32>((head >> 8) & 0xffff)
                                                       : Tegra::Engines::Maxwell3D::NoBreak;
+        const Nx2Profile::Scope method_scope{Nx2Profile::Zone::Method};
         static_cast<Tegra::Engines::Maxwell3D*>(back_engine)
             ->WriteStateRegisters(*system, std::span<const u64, StateFlagWords>{entry + 1, StateFlagWords},
                                   std::span<const u64>{entry + 1 + StateFlagWords, count}, last_break);

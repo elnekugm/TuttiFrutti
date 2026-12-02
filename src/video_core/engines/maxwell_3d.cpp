@@ -66,8 +66,11 @@ Maxwell3D::Maxwell3D(MemoryManager& memory_manager_)
     execution_mask.reset();
     for (size_t i = 0; i < execution_mask.size(); i++)
         execution_mask[i] = IsMethodExecutable(u32(i));
-    fast_maxwell3d = !record_write_history &&
-                     !trace_first_method_writes && !VideoCommon::Nx2Profile::Enabled();
+    // The profile keeps the fast path. Measuring the slow one measured a build that never ships:
+    // the front's state blocks (Maxwell3D::FrontState::state_blocks) and the back's constant
+    // buffer batching both hang off this flag, so a profiled run ran a register write per entry
+    // where the shipped build runs one per 128.
+    fast_maxwell3d = !record_write_history && !trace_first_method_writes;
 }
 
 Maxwell3D::~Maxwell3D() = default;
@@ -563,6 +566,25 @@ void Maxwell3D::TraceFirstMethodWrite(u32 method, u32 argument) {
     }
 }
 
+namespace {
+
+/// The profile's per-write counters, as CallMethodSlow's. The fast paths would be invisible to
+/// them, and the profile would then only ever count the slow path it used to force.
+void ProfileMethodWrite(const Maxwell3D& engine, u32 method, u32 argument) {
+    namespace Profile = VideoCommon::Nx2Profile;
+    if (!Profile::Enabled()) [[likely]] {
+        return;
+    }
+    Profile::Add(Profile::Counter::MethodWrites, 1);
+    const bool same = engine.regs.reg_array[method] == argument;
+    if (same) {
+        Profile::Add(Profile::Counter::SameValueWrites, 1);
+    }
+    Profile::CountMethod(method, same);
+}
+
+} // Anonymous namespace
+
 void Maxwell3D::CallMethod(Core::System& system, u32 method, u32 method_argument, bool is_last_call) {
     if (front_macros && !VideoCommon::GpuSplit::OnBackThread()) {
         ReleaseFront();
@@ -574,6 +596,7 @@ void Maxwell3D::CallMethod(Core::System& system, u32 method, u32 method_argument
     // leave fast_maxwell3d off.
     if (fast_maxwell3d && executing_macro == 0 && method < MacroRegistersStart &&
         !execution_mask[method] && !perf_verify) {
+        ProfileMethodWrite(*this, method, method_argument);
         return WriteStateRegister(method, method_argument);
     }
     if (!fast_maxwell3d || executing_macro != 0 || method >= MacroRegistersStart ||
@@ -583,6 +606,7 @@ void Maxwell3D::CallMethod(Core::System& system, u32 method, u32 method_argument
     if (perf_verify) {
         return VerifyCallMethod(system, method, method_argument, is_last_call);
     }
+    ProfileMethodWrite(*this, method, method_argument);
     CallMethodFast(method, method_argument, is_last_call);
 }
 
@@ -727,6 +751,7 @@ void Maxwell3D::CallConstBufferWords(Core::System& system, const u32* methods,
     }
     // As CallMethodFast for each word: the first may issue a deferred draw, before any upload.
     for (u32 i = 0; i < count; ++i) {
+        ProfileMethodWrite(*this, methods[i], arguments[i]);
         ProcessDirtyRegisters(methods[i], ProcessShadowRam(methods[i], arguments[i]));
     }
     if (!WriteBoundConstantBuffer(offset, values.data(), static_cast<u32>(bytes))) {
@@ -774,6 +799,7 @@ void Maxwell3D::StoreStateRegisters(std::span<const u64, 4> flags, std::span<con
     for (const u64 write : writes) {
         const u32 method = static_cast<u32>(write);
         const u32 value = static_cast<u32>(write >> 32);
+        ProfileMethodWrite(*this, method, value);
         regs.reg_array[method] = value;
         if (tracked) {
             shadow_state.reg_array[method] = value;

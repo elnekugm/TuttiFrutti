@@ -150,6 +150,27 @@ is still the wall at 97%, with `method` (the game's command stream) as its large
 
 Past that, only the delta's work would help, and that is a port of the fast-draw path.
 
+#### The profile used to force the slow path, and those numbers say so
+
+`EDEN_NX2_GPU_PROFILE=1` turns off more than counters. `fast_maxwell3d` was
+`!record_write_history && !trace_first_method_writes && !Nx2Profile::Enabled()`, and it is not a
+detail of the method path: the front's state blocks (`FrontState::state_blocks`), the back's
+constant-buffer batching and `WriteStateRegisters`' bulk store all hang off it. With the profile
+on, the front sent one ring entry per register write and the back ran `CallMethodSlow` for each,
+where the shipped build sends up to 128 writes in one entry and the back stores them at once.
+
+So the `method` zone above is a measurement of a build that never ships, and so is the write
+histogram next to it. The same is true of the other paths the profile keeps off for the sake of
+counting them: the classic renderer's delta descriptors and texture memo
+(`vk_graphics_pipeline.cpp`), its fast draw (`vk_rasterizer.cpp`) and two constant buffer paths in
+the buffer cache.
+
+The fix is to keep the fast path and count inside it: `maxwell_3d.cpp` no longer reads the profile
+in that flag, `ProfileMethodWrite` counts the fast paths the way `CallMethodSlow` counted itself
+(in `CallMethod`'s two fast returns, in `CallConstBufferWords` and in `StoreStateRegisters`), and
+the back's `Execute` zones the fast branch and the state blocks so the zone still exists. Any
+per-thread number taken before this change is the slow path's and must not be used to size a fix.
+
 ## It is cost per call, not more calls
 
 1.6 against 1.7, calls per draw and cost per call:
