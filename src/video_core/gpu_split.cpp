@@ -1161,13 +1161,45 @@ size_t GpuSplit::Execute(const u64* entry, size_t words) {
         } else if (!engine->execution_mask[method]) {
             engine->method_sink.emplace_back(method, argument);
         } else {
-            Nx2Profile::Scope method_scope{Nx2Profile::Zone::Method};
+            // A run of writes to the same method goes up in one CallMultiMethod, which is how the
+            // pusher sends such runs and what these engines' data handlers take: the generic path
+            // otherwise pays a virtual call, a zone and a sink check per word.
+            const Nx2Profile::Scope method_scope{Nx2Profile::Zone::Method};
             Nx2Profile::Add(Nx2Profile::Counter::GenericEntries, 1);
             engine->ConsumeSink(*system);
+            bool is_last = (head & IsLast) != 0;
+            u32 consumed = 1;
+            if ((head & HasSegment) == 0) {
+                std::array<u32, 64> arguments;
+                arguments[0] = argument;
+                u32 count = 1;
+                while (!is_last && count < arguments.size() && count < words) {
+                    const u64 next = entry[count];
+                    if (static_cast<Kind>(next & 0xf) != Kind::Method ||
+                        (next & HasSegment) != 0 ||
+                        static_cast<u32>((next >> 8) & 0xffff) != method) {
+                        break;
+                    }
+                    arguments[count] = static_cast<u32>(next >> 32);
+                    ++count;
+                    is_last = (next & IsLast) != 0;
+                }
+                consumed = count;
+                if (count == 1) {
+                    engine->CallMethod(*system, method, argument, is_last);
+                } else {
+                    // Words after a run that ended without a last-call flag are not last calls
+                    // either: CallMultiMethod marks the last one only when methods_pending reaches
+                    // it (as the pusher's own runs do).
+                    engine->CallMultiMethod(*system, method, arguments.data(), count,
+                                            is_last ? count : count + 1);
+                }
+                return consumed;
+            }
             if ((head & HasSegment) != 0) {
                 engine->current_dma_segment = entry[1];
             }
-            engine->CallMethod(*system, method, argument, (head & IsLast) != 0);
+            engine->CallMethod(*system, method, argument, is_last);
         }
         return (head & HasSegment) != 0 ? 2 : 1;
     }
