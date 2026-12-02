@@ -90,9 +90,10 @@ Three measurements fix the conclusion:
 So the fix for this regression is to replace `lichii-windows.profdata` with a retrained one,
 not to revert code. The replacement committed here comes from five minutes of Ocarina of
 Time plus a couple of minutes of Mario Kart World and Kirby Air Riders, since a profile
-trained on one game marks the rest of the driver as cold; `eglantine.profdata`, the Linux
-profile, still dates from before the refactor and needs the same retrain on Linux. Retrain
-after any refactor of per-draw or per-method code.
+trained on one game marks the rest of the driver as cold. The Linux profile,
+`eglantine.profdata`, was retrained the same way on 2 December from CLI replays of recorded
+GPU traces: compiling the hot files against it reports none of the 260 discarded counts the
+old one gave. Retrain after any refactor of per-draw or per-method code.
 
 ## Notes for whoever continues
 
