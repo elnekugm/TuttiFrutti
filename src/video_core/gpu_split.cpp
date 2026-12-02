@@ -1001,6 +1001,7 @@ void GpuSplit::FlushStateSlow() {
     const size_t size = 1 + StateFlagWords + count;
     u64* const entry = Reserve(size);
     entry[0] = static_cast<u64>(Kind::State) | (state_breaks ? HasBreak : 0) |
+               (state_anywhere ? HasDraw : 0) |
                (u64{state_break & 0xffff} << 8) | (u64{count} << 32);
     std::memcpy(entry + 1, state_flags.data(), sizeof(state_flags));
     std::memcpy(entry + 1 + StateFlagWords, state_writes.data(), size_t{count} * sizeof(u64));
@@ -1232,7 +1233,8 @@ size_t GpuSplit::Execute(const u64* entry, size_t words) {
         const Nx2Profile::Scope method_scope{Nx2Profile::Zone::Method};
         static_cast<Tegra::Engines::Maxwell3D*>(back_engine)
             ->WriteStateRegisters(*system, std::span<const u64, StateFlagWords>{entry + 1, StateFlagWords},
-                                  std::span<const u64>{entry + 1 + StateFlagWords, count}, last_break);
+                                  std::span<const u64>{entry + 1 + StateFlagWords, count}, last_break,
+                                  (head & HasDraw) != 0);
         return 1 + StateFlagWords + count;
     }
     case Kind::Call: {

@@ -3225,11 +3225,12 @@ public:
     static constexpr u32 NoBreak = ~0U;
     /// GpuSplit's back: state register writes the front sent as one entry (GpuSplit::StateWrite),
     /// each `method | value << 32`, in order. `flags`: the dirty flags they set, a bit each;
-    /// `last_break`: the last of them whose change ends fast draw reuse. As a CallMethod of each
-    /// when every write changes its register: the stores, then the flags and one break.
+    /// `last_break`: the last of them whose change ends fast draw reuse; `may_draw`: one of them may
+    /// issue a deferred draw, which each state write then flushes. As a CallMethod of each when
+    /// every write changes its register: the stores, then the flags and one break.
     /// EDEN_NX2_REG_BLOCK_VERIFY=1 also runs them one by one and compares.
     void WriteStateRegisters(Core::System& system, std::span<const u64, 4> flags,
-                             std::span<const u64> writes, u32 last_break);
+                             std::span<const u64> writes, u32 last_break, bool may_draw);
 
     /// A run of register writes a macro running on this thread makes (MacroEngine::Execute): one
     /// block instead of a CallMethod each, as the split's front sends its own state writes. The run
@@ -3265,7 +3266,7 @@ public:
             const u32 amount = count;
             count = 0;
             engine.WriteStateRegisters(system, flags, std::span<const u64>{writes.data(), amount},
-                                       last_break);
+                                       last_break, false);
             flags = {};
             last_break = NoBreak;
         }

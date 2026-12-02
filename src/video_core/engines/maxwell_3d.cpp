@@ -776,7 +776,7 @@ void Maxwell3D::CallConstBufferWords(Core::System& system, const u32* methods,
 }
 
 void Maxwell3D::WriteStateRegisters(Core::System& system, std::span<const u64, 4> flags,
-                                    std::span<const u64> writes, u32 last_break) {
+                                    std::span<const u64> writes, u32 last_break, bool may_draw) {
     ConsumeSink(system);
     // The front sends only writes that change its copy of the register, which is the back's but
     // for registers the back changes itself. Where that holds, storing the block is all CallMethod
@@ -819,11 +819,19 @@ void Maxwell3D::WriteStateRegisters(Core::System& system, std::span<const u64, 4
                 if (tracked) {
                     shadow_state.reg_array[method] = value;
                 }
-                // As CallMethodFast, not a bare store: this one flushes a deferred draw the block
-                // began before this write, and ends fast draw reuse where it should. A block of
-                // state writes alone (StoreStateRegisters) needs neither, which is why it checks
-                // for a deferred draw before taking that path.
-                ProcessDirtyRegisters(method, value);
+                if (may_draw) {
+                    // As CallMethodFast: this write may leave a deferred draw the block began
+                    // pending, and ProcessDirtyRegisters flushes it before storing.
+                    ProcessDirtyRegisters(method, value);
+                } else {
+                    // Nothing in the block draws: the store and the block's flags are all
+                    // CallMethod would do, without the dirty-flag tables' lookups the front
+                    // already made.
+                    regs.reg_array[method] = value;
+                    if (render_view_writes) [[unlikely]] {
+                        VideoCommon::Nx2RenderView::NoteWrite(*render_view_writes, method);
+                    }
+                }
                 stored = true;
             } else {
                 ApplyStateFlags(flags);

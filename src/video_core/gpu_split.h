@@ -1110,6 +1110,9 @@ private:
         State,  ///< Bits 8-23 last method that breaks, 32-63 count; flag HasBreak; words 1-4
                 ///< dirty flags; then (method | value << 32) per write (StateWrite)
     };
+    /// Its bit that says a write of the block may issue a deferred draw: the back then applies each
+    /// state write through ProcessDirtyRegisters (which flushes it) instead of storing it.
+    static constexpr u64 HasDraw = 1 << 24;
     static constexpr u64 IsLast = 1 << 4;
     static constexpr u64 HasSegment = 1 << 5;
     static constexpr u64 Direct = 1 << 6; ///< Method: call it even if not executable (macros)
