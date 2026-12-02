@@ -816,13 +816,14 @@ void Maxwell3D::WriteStateRegisters(Core::System& system, std::span<const u64, 4
             const u32 value = static_cast<u32>(write >> 32);
             if (can_store && !execution_mask[method]) {
                 ProfileMethodWrite(*this, method, value);
-                regs.reg_array[method] = value;
                 if (tracked) {
                     shadow_state.reg_array[method] = value;
                 }
-                if (render_view_writes) [[unlikely]] {
-                    VideoCommon::Nx2RenderView::NoteWrite(*render_view_writes, method);
-                }
+                // As CallMethodFast, not a bare store: this one flushes a deferred draw the block
+                // began before this write, and ends fast draw reuse where it should. A block of
+                // state writes alone (StoreStateRegisters) needs neither, which is why it checks
+                // for a deferred draw before taking that path.
+                ProcessDirtyRegisters(method, value);
                 stored = true;
             } else {
                 ApplyStateFlags(flags);
@@ -1888,11 +1889,16 @@ void Maxwell3D::FrontWrite(VideoCommon::GpuSplit& split, FrontState& fs, u32 met
     if (from_macro) {
         // A macro's writes are its order, and state writes and executable ones come interleaved:
         // the block the front gathers carries both, and the back applies it in that order (a
-        // CallMethod for an executable write, a store for the rest). A write on its own consumes
-        // the back's sink first, which the block does before its first write.
+        // CallMethod for an executable write, the block's store for the rest). A write on its own
+        // consumes the back's sink first, which the block does before its first write.
+        // EDEN_NX2_BLOCK_EXEC=0 keeps executable writes in entries of their own.
+        static const bool block_exec = [] {
+            const char* const value = std::getenv("EDEN_NX2_BLOCK_EXEC");
+            return value == nullptr || value[0] != '0';
+        }();
         if (fs.state_blocks && !back_owned && fs.control != Regs::ShadowRamControl::Replay &&
             method < MacroRegistersStart && method != MAXWELL3D_REG_INDEX(draw.end) &&
-            method != MAXWELL3D_REG_INDEX(shadow_ram_control)) {
+            method != MAXWELL3D_REG_INDEX(shadow_ram_control) && block_exec) {
             // draw.end keeps its own entry: GpuSplit::Execute marks it as the follower's terminal
             // draw before calling it, and a block reaches the engine without that. A write to
             // SET_SHADOW_RAM_CONTROL ends the block too: it decides how the writes after it are
