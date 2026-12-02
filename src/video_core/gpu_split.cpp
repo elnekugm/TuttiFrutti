@@ -1160,6 +1160,11 @@ size_t GpuSplit::Execute(const u64* entry, size_t words) {
             engine->CallMethod(*system, method, argument, true);
         } else if (!engine->execution_mask[method]) {
             engine->method_sink.emplace_back(method, argument);
+        } else if (!engine->MayWriteMemory(method)) {
+            // Stores its value and nothing else (the compute engine's plain methods, which
+            // native_mode marks executable as a whole): applied here, in order, with what
+            // CallMethod would spend on the way to the same store left out.
+            engine->StoreMethod(*system, method, argument);
         } else {
             // A run of writes to the same method goes up in one CallMultiMethod, which is how the
             // pusher sends such runs and what these engines' data handlers take: the generic path

@@ -104,6 +104,20 @@ void KeplerCompute::ConsumeSinkImpl(Core::System& system) {
     method_sink.clear();
 }
 
+// A method native_mode reports as plain (MayWriteMemory): its write only stores the value, which
+// is the first branch of CallMethod. The generic path of GpuSplit::Execute calls this instead, so
+// the ~600k of them a second cost the store and not a zone, a sink check and the virtual call.
+void KeplerCompute::StoreMethod(Core::System& system, u32 method, u32 argument) {
+    if (native_mode && method < native_plain_methods.size() && native_plain_methods[method]) {
+        native_registers[method] = argument;
+        if (method < Regs::NUM_REGS) {
+            regs.reg_array[method] = argument;
+        }
+        return;
+    }
+    CallMethod(system, method, argument, true);
+}
+
 // SET_REPORT_SEMAPHORE_A-D (0x6c0-0x6c3): address high/low, payload, then operation in bits 1:0
 // (release / acquire / report only / trap), reduction enable bit 3 with the op in bits 11:9, and
 // a one-word (no timestamp) structure in bit 28. NVN2 releases queue syncs from compute this way.

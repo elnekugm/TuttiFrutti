@@ -42,6 +42,18 @@ public:
         }
     }
 
+    /// Whether `method` has effects beyond storing its value (Maxwell3D: execution_mask; the
+    /// compute engine marks every method executable in native mode and answers from its own table).
+    [[nodiscard]] virtual bool MayWriteMemory(u32 method) const {
+        return execution_mask[method];
+    }
+
+    /// A write of a method MayWriteMemory says stores its value and nothing else: the same store
+    /// CallMethod makes for it, without what a method with effects costs on the way there.
+    virtual void StoreMethod(Core::System& system, u32 method, u32 argument) {
+        CallMethod(system, method, argument, true);
+    }
+
     std::bitset<(std::numeric_limits<u16>::max)()> execution_mask{};
     /// A Maxwell3D whose CallMethod takes its fast path (Nx2Perf): GpuSplit's back calls it
     /// without the virtual call.
