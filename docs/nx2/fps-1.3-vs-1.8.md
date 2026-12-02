@@ -65,6 +65,14 @@ new draws, which is real work, and the full-path hits over the probe's 1.1 µs g
 1.119 ms. Making those hits take the delta path is therefore worth ~4-5%, not more; the way
 to more fps is parallel work (the render follower) or fewer draws, not caching.
 
+Inside `bind stage buffers` (13.7% of the frame) the profile now splits the work: `bind
+uniforms` 76%, `bind storage` 18%, and the loop itself 7%. Texture buffers are not used in
+this scene. The uniform binds repeat their previous (address, size, buffer) 67.6% of the time,
+which looked like free work until the buffer cache's own counters were read: 91% of the binds
+already reuse their stream allocation without copying, so what is left is the byte compare
+that decides the reuse and the bind itself. Both are needed, so there is nothing left to cache
+here: the per-draw configuration cost stays with the scene's 4 000 draws.
+
 ## It is cost per call, not more calls
 
 1.6 against 1.7, calls per draw and cost per call:
