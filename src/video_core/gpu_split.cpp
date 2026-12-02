@@ -1083,6 +1083,7 @@ size_t GpuSplit::Execute(const u64* entry, size_t words) {
             }
             render_terminal_draw = true;
             const Nx2Profile::Scope method_scope{Nx2Profile::Zone::Method};
+            Nx2Profile::Add(Nx2Profile::Counter::TerminalDraws, 1);
             maxwell3d->CallMethod(*system, method, argument, (head & (Direct | IsLast)) != 0);
             render_terminal_draw = false;
             return (head & HasSegment) != 0 ? 2 : 1;
@@ -1154,12 +1155,14 @@ size_t GpuSplit::Execute(const u64* entry, size_t words) {
         }
         if ((head & Direct) != 0) {
             Nx2Profile::Scope method_scope{Nx2Profile::Zone::Method};
+            Nx2Profile::Add(Nx2Profile::Counter::GenericEntries, 1);
             engine->ConsumeSink(*system);
             engine->CallMethod(*system, method, argument, true);
         } else if (!engine->execution_mask[method]) {
             engine->method_sink.emplace_back(method, argument);
         } else {
             Nx2Profile::Scope method_scope{Nx2Profile::Zone::Method};
+            Nx2Profile::Add(Nx2Profile::Counter::GenericEntries, 1);
             engine->ConsumeSink(*system);
             if ((head & HasSegment) != 0) {
                 engine->current_dma_segment = entry[1];
