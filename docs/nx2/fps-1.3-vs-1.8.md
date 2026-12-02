@@ -171,6 +171,43 @@ in that flag, `ProfileMethodWrite` counts the fast paths the way `CallMethodSlow
 the back's `Execute` zones the fast branch and the state blocks so the zone still exists. Any
 per-thread number taken before this change is the slow path's and must not be used to size a fix.
 
+### Where the shipped build actually spends its time
+
+Measured with the fast paths in, Ocarina of Time, the follower on, the profile's own cost included:
+
+| thread | CPU | own work | what it is |
+|---|---|---|---|
+| front | 638 ms/s | ~215 ms/s | 1.38M macros/s interpreted, their writes sent |
+| **back** | **941 ms/s** | **~780 ms/s** | **the wall** |
+| GPURender | 933 ms/s | ~342 ms/s | 591 ms/s of it waiting for the back |
+
+The back, by zone: `method` 430, `bind uniforms` 107, `other` 103, `update buffers` 71,
+`pipeline lookup` 26, `macro` 23, `bind storage` 20, `compute buffers` 19, `read handles` 16,
+and 157 waiting for the front.
+
+`method` is the game's command stream and it is 46% of the wall. The counts behind it, per second:
+
+| | per second |
+|---|---|
+| 3D register writes the front sees | **10.3M**, of which **5.47M keep the register's value** |
+| those the front drops (same value) | 5.47M — every one of them |
+| state blocks it sends with the rest | 1.04M, **2.32 writes each** |
+| constant buffer runs the back folds | 0.44M (the 2.4M constant buffer words) |
+| macro writes that go in their own entry | 1.24M |
+| executable methods from the command stream | ~1.27M |
+| everything the back applies | 4.0M entries, **~108 ns each** |
+
+So the front already skips every write it can and gathers the rest, and the back still applies 4M
+entries a second. Two thirds of those carry an *executable* method each - `ProcessCBBind`, a draw
+begin or end, a query reset, a semaphore release - so they cannot be gathered or dropped: they run
+an ordered handler. The state blocks only average 2.32 writes because the writes are interleaved
+with those methods, and `Reserve` has to flush the block before anything else can be ordered after
+it.
+
+That is why the back cannot be relieved by moving work: what is left in it is the ordered
+application of the game's command stream, and the front already does the half that can be done
+ahead of it.
+
 ## It is cost per call, not more calls
 
 1.6 against 1.7, calls per draw and cost per call:

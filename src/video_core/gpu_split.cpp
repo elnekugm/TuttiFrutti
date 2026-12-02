@@ -995,6 +995,8 @@ void GpuSplit::SleepForBack(u64 target, bool wait_for_idle, bool on_engine) {
 void GpuSplit::FlushStateSlow() {
     // Cleared first: the entry's own SelectEngine, Reserve and Commit flush again.
     const u32 count = std::exchange(state_count, 0);
+    Nx2Profile::Add(Nx2Profile::Counter::StateBlocks, 1);
+    Nx2Profile::Add(Nx2Profile::Counter::StateBlockWrites, count);
     SelectEngine(state_engine);
     const size_t size = 1 + StateFlagWords + count;
     u64* const entry = Reserve(size);
@@ -1112,6 +1114,7 @@ size_t GpuSplit::Execute(const u64* entry, size_t words) {
                 maxwell3d->ConsumeSink(*system);
                 {
                     const Nx2Profile::Scope method_scope{Nx2Profile::Zone::Method};
+                    Nx2Profile::Add(Nx2Profile::Counter::CbBatches, 1);
                     if (count == 1) {
                         maxwell3d->CallMethod(*system, method, argument, true);
                     } else {
@@ -1122,12 +1125,18 @@ size_t GpuSplit::Execute(const u64* entry, size_t words) {
                 return count;
             }
             if ((head & Direct) != 0) {
-                maxwell3d->ConsumeSink(*system);
+                // A macro's write runs now, after the methods the back sank: an empty sink is the
+                // common case, and ConsumeSink would only clear it.
+                if (!maxwell3d->method_sink.empty()) {
+                    maxwell3d->ConsumeSink(*system);
+                }
                 const Nx2Profile::Scope method_scope{Nx2Profile::Zone::Method};
+                Nx2Profile::Add(Nx2Profile::Counter::DirectEntries, 1);
                 maxwell3d->CallMethod(*system, method, argument, true);
             } else if (!maxwell3d->execution_mask[method]) {
                 // A register write the front sent on its own (not in a state block): the back only
                 // keeps it for later, and writing it costs too little to time.
+                Nx2Profile::Add(Nx2Profile::Counter::SinkEntries, 1);
                 maxwell3d->method_sink.emplace_back(method, argument);
             } else {
                 maxwell3d->ConsumeSink(*system);
