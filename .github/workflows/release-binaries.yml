@@ -661,36 +661,25 @@ jobs:
           cat > notes.md <<EOF
           TuttiFrutti ${tag}, built automatically from ${GITHUB_SHA}.
 
-          **What's new in 1.8**
-          - **Less work on the GPU thread.** A front macro that is not in an instance loop no
-            longer queues a no-op finish: about 1.4M of 1.5M finishes a second only cost a ring
-            entry and a dispatch. The per-method fast-draw checks are a table lookup now too, about
-            7% less CPU per method. Measured as the GPU thread's CPU time, so it does not depend on
-            the scene's frame rate. EDEN_NX2_FINISH_ONLY_IN_LOOP=0 restores the old finish.
-          - **Ocarina of Time: the pot room no longer crashes.** The texture cache kept dead
-            per-frame shadow targets in memory, so on an 8 GB card the VRAM ran out, the emulator
-            paged gigabytes to system memory and the driver lost the GPU device. It now frees those
-            images when memory is short: no crash, and steadier frame times.
-          - **More games render correctly.** Mario Kart World's oversized lightmaps come back at a
-            lower detail, Xenoblade Chronicles 2's colour lookup volumes and BC7 textures honour the
-            Maxwell GOB layout, Ocarina of Time's effects no longer read a retired view, and
-            Pascal-era NVIDIA cards search global memory inline.
-          - **Switch 2 Edition and NUP games load.** The loader picks the matching Edition program,
-            layers upgrade packs, and boots a native update over a base packed without an executable.
-            Editing a NUP's metadata keeps its Build IDs.
-          - **Faster.** nvdrv no longer allocates temporary buffers for small GPFIFO submits, the
-            buffer cache trims its per-draw back-thread work, Bananza reuses its targets at their
-            unpadded width, retired images stay valid only until their delete tick, and the GPU
-            stream buffer checks its first region before wrapping.
-          - **Fewer crashes and hangs.** nvdrv and host1x bound guest-supplied slots and counts,
-            Nvdec and Vic devices are destroyed safely, the fence thread stops with its manager,
-            Windows fastmem protections survive partial unmaps, an unreadable installed font falls
-            back to the built-in one, and stopping a game no longer shuts down twice.
-          - **Cleaner interface.** The home shows bigger square covers that fill the window, the
-            redundant menu pill row and settings chips are gone, and a soft tick plays as the
-            selection moves with a chime when a game starts.
-          - **Lighter import.** Importing another emulator brings only saves and settings now: the
-            compiled shader cache stays behind.
+          **What's new in 1.9**
+          - **The fps are back.** Both packages' PGO profile was trained before the render follower
+            work, so clang built the hottest functions (the per-draw pipeline configuration and the
+            per-method register path) with no profile data at all. It is retrained on the current
+            code: 14.42 to 13.75 ms of GPU thread CPU per frame in Ocarina of Time, about 5% more
+            fps, and the retrained runs processed slightly more methods per frame. Measured as CPU
+            per frame, so it does not depend on the scene's frame rate.
+          - **Kirby Air Riders: one of its two GPU faults is gone.** A command list the GPU had
+            written was copied before its writers finished, so the game's macros read the previous
+            frame's records as counts: 16 corrupted entries in a captured frame, none now. The macro
+            DMA write-out covers the other half of that path. The second fault, at a fixed address,
+            is still open.
+          - **A loop that never ends is cut.** A loop nested three deep with a broken list spun the
+            GPU for seconds and the driver lost the device. One invocation now spends at most twice
+            the per-loop count squared of back-edges across every loop, so loops nested one or two
+            deep are untouched. EDEN_NX2_LOOP_TOTAL_BUDGET=0 turns it off.
+          - **More VRAM on big cards.** VRAM Usage Mode defaults to Auto now: a discrete GPU with
+            more than 6 GiB uses all of its memory, and smaller cards keep the conservative limits.
+            Pick Conservative or Aggressive to override it.
 
           All eight packages are Release builds with profile-guided optimization (PGO use) and
           ThinLTO. They contain only the emulator, its runtime libraries and resources, the licence

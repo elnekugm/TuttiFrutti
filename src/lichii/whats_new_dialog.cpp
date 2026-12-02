@@ -69,14 +69,15 @@ WhatsNewDialog::WhatsNewDialog(QWidget* parent) : QDialog(parent) {
     header->addWidget(logo, 0, Qt::AlignTop);
     auto* const titles = new QVBoxLayout;
     titles->setSpacing(3);
-    auto* const title = new QLabel(tr("What's new in TuttiFrutti 1.8"));
+    auto* const title = new QLabel(tr("What's new in TuttiFrutti 1.9"));
     title->setObjectName(QStringLiteral("WhatsNewTitle"));
     QFont title_font = title->font();
     title_font.setBold(true);
     title_font.setPointSizeF(title_font.pointSizeF() * 1.35);
     title->setFont(title_font);
     auto* const subtitle = new QLabel(
-        tr("Steadier GPU work on top of 1.7's fixes. Menus and shortcuts are where they were."));
+        tr("The fps of 1.6 back, one Kirby fault closed and more VRAM on big cards. Menus and "
+           "shortcuts are where they were."));
     subtitle->setObjectName(QStringLiteral("WhatsNewText"));
     subtitle->setWordWrap(true);
     titles->addWidget(title);
@@ -84,6 +85,28 @@ WhatsNewDialog::WhatsNewDialog(QWidget* parent) : QDialog(parent) {
     header->addLayout(titles, 1);
     body->addLayout(header);
 
+    body->addWidget(Item(QStringLiteral("sliders"), tr("The fps of 1.6 are back"),
+                         tr("The packages' PGO profile had been trained before the render follower "
+                            "work, so clang built the per-draw pipeline configuration and the "
+                            "per-method register path with no profile data at all. Retrained on the "
+                            "current code: 14.42 to 13.75 ms of GPU thread CPU per frame in Ocarina "
+                            "of Time, about 5% more fps.")));
+    body->addWidget(Item(QStringLiteral("gamepad"), tr("Kirby Air Riders: one GPU fault closed"),
+                         tr("A command list the GPU had written was copied before its writers "
+                            "finished, so the game's macros read the previous frame's records as "
+                            "counts: 16 corrupted entries in a captured frame, none now. The macro "
+                            "DMA write-out covers the other half of that path. The second fault, at "
+                            "a fixed address, is still open.")));
+    body->addWidget(Item(QStringLiteral("reset"), tr("A loop that never ends is cut"),
+                         tr("A loop nested three deep with a broken list spun the GPU for seconds "
+                            "and the driver lost the device. One invocation now spends at most twice "
+                            "the per-loop count squared of back-edges across every loop, so loops "
+                            "nested one or two deep are untouched. "
+                            "EDEN_NX2_LOOP_TOTAL_BUDGET=0 turns it off.")));
+    body->addWidget(Item(QStringLiteral("wand"), tr("VRAM Usage Mode: Auto"),
+                         tr("The new default uses the whole card on a discrete GPU with more than "
+                            "6 GiB of VRAM, and keeps the conservative limits below that. An existing "
+                            "config keeps the mode it stored, so pick Auto once to get it.")));
     body->addWidget(Item(QStringLiteral("sliders"), tr("Less work on the GPU thread"),
                          tr("A front macro outside an instance loop no longer queues a no-op finish "
                             "(about 1.4M a second), and the per-method fast-draw checks are a table "
