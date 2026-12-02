@@ -1002,11 +1002,38 @@ private:
                                         u32 size) const noexcept;
     void NoteUniformWrite(DAddr device_addr, u64 size) {
         UniformKeep& keep = uniform_keep;
-        if (keep.memory_writes.size() == keep.memory_writes.capacity()) {
-            keep.memory_writes_lost = true;
+        const DAddr end = device_addr + size;
+        // Constant buffer data lands in runs next to each other: merge into a range already noted
+        // (adjacent included) instead of spending a slot per write. A title that writes more
+        // pieces than the vector holds used to lose every keep of the draw through
+        // memory_writes_lost, which is most of the win.
+        for (auto& [begin, noted_end] : keep.memory_writes) {
+            if (device_addr <= noted_end && begin <= end) {
+                begin = (std::min)(begin, device_addr);
+                noted_end = (std::max)(noted_end, end);
+                return;
+            }
+        }
+        if (keep.memory_writes.size() != keep.memory_writes.capacity()) {
+            keep.memory_writes.emplace_back(device_addr, end);
             return;
         }
-        keep.memory_writes.emplace_back(device_addr, device_addr + size);
+        // Full: grow the range that grows least, as the delta's own ranges do. Covering more than
+        // was written can only invalidate a keep it overlaps, never keep a stale one.
+        size_t best{};
+        u64 best_growth = ~u64{0};
+        for (size_t i = 0; i < keep.memory_writes.size(); ++i) {
+            auto& [begin, noted_end] = keep.memory_writes[i];
+            const u64 growth = ((std::max)(noted_end, end) - (std::min)(begin, device_addr)) -
+                               (noted_end - begin);
+            if (growth < best_growth) {
+                best = i;
+                best_growth = growth;
+            }
+        }
+        auto& [begin, noted_end] = keep.memory_writes[best];
+        begin = (std::min)(begin, device_addr);
+        noted_end = (std::max)(noted_end, end);
     }
     /// EDEN_NX2_UBO_KEEP_VERIFY=1: binds what a keep would skip the original way and logs where
     /// guest memory changed.
@@ -1019,9 +1046,9 @@ private:
         std::array<u32, NUM_STAGES> clean{};
         std::array<std::array<std::pair<DAddr, u32>, NUM_GRAPHICS_UNIFORM_BUFFERS>, NUM_STAGES>
             ranges{};
-        /// CPU writes and GPU-modified marks since the previous draw began.
+        /// CPU writes and GPU-modified marks since the previous draw began. Ranges merge, so a
+        /// draw that writes many pieces of constant buffer data still fits.
         boost::container::static_vector<std::pair<DAddr, DAddr>, 8> memory_writes;
-        bool memory_writes_lost{}; ///< More writes than memory_writes holds
         u64 draw_deletions{}; ///< buffer_deletions when the previous draw began
         u64 sync_serial{};    ///< Nx2FastDraw::SyncSerial then
         u64 host_serial{};    ///< MemoryManager::HostPointerSerial then
