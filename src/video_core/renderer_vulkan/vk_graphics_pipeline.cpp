@@ -758,50 +758,8 @@ void GraphicsPipeline::ConfigureBack(bool is_indexed, BackHalf& half,
                                                        desc.indirect_offset);
                 ++ssbo_index;
             }
-            const auto& cbufs{maxwell3d->state.shader_stages[stage].const_buffers};
-            const auto cbuf_address{[&cbufs](u32 cbuf) -> GPUVAddr {
-                return cbuf < cbufs.size() && cbufs[cbuf].enabled ? cbufs[cbuf].address
-                                                                  : GPUVAddr{};
-            }};
-            const auto read_raw{[&](const auto& desc, u32 index) -> u32 {
-                if (desc.handle_program != ~0U) {
-                    return VideoCommon::EvaluateTextureHandle(
-                        info, desc.handle_program, *gpu_memory, cbuf_address,
-                        device.GetStorageBufferAlignment(), index);
-                }
-                ASSERT(cbufs[desc.cbuf_index].enabled);
-                const GPUVAddr addr{cbufs[desc.cbuf_index].address + desc.cbuf_offset +
-                                    (index << desc.size_shift)};
-                if constexpr (std::is_same_v<decltype(desc), const Shader::TextureDescriptor&>) {
-                    if (desc.has_secondary) {
-                        ASSERT(cbufs[desc.secondary_cbuf_index].enabled);
-                        const GPUVAddr separate_addr{cbufs[desc.secondary_cbuf_index].address +
-                                                     desc.secondary_cbuf_offset};
-                        return (gpu_memory->Read<u32>(addr) << desc.shift_left) |
-                               (gpu_memory->Read<u32>(separate_addr) << desc.secondary_shift_left);
-                    }
-                }
-                return gpu_memory->Read<u32>(addr);
-            }};
-            for (const auto& desc : info.texture_descriptors) {
-                if (desc.count > 1 && desc.handle_program != ~0U) {
-                    VideoCommon::EvaluateTextureHandles(
-                        info, desc.handle_program, *gpu_memory, cbuf_address,
-                        device.GetStorageBufferAlignment(), desc.count,
-                        [&](u32, u32 raw) { half.handles.push_back(raw); });
-                    continue;
-                }
-                for (u32 index = 0; index < desc.count; ++index) {
-                    half.handles.push_back(VideoCommon::HandleIsStoragePointer(info, desc, index)
-                                               ? 0
-                                               : read_raw(desc, index));
-                }
-            }
-            for (const auto& desc : info.image_descriptors) {
-                for (u32 index = 0; index < desc.count; ++index) {
-                    half.handles.push_back(read_raw(desc, index));
-                }
-            }
+            // The handle values are read on GPURender (ReadHandles): they only need the constant
+            // buffer bindings, which its view holds, so the back does not touch guest memory here.
         }
     }
     for (size_t stage = 0; stage < NUM_STAGES; ++stage) {
@@ -835,6 +793,59 @@ void GraphicsPipeline::ConfigureBack(bool is_indexed, BackHalf& half,
     }
 }
 
+void GraphicsPipeline::ReadHandles(const Tegra::Engines::Maxwell3D& engine,
+                                  boost::container::small_vector<u32, 32>& handles) {
+    for (size_t stage = 0; stage < NUM_STAGES; ++stage) {
+        if (!stages_present[stage]) {
+            continue;
+        }
+        const Shader::Info& info{stage_infos[stage]};
+        const auto& cbufs{engine.state.shader_stages[stage].const_buffers};
+        const auto cbuf_address{[&cbufs](u32 cbuf) -> GPUVAddr {
+            return cbuf < cbufs.size() && cbufs[cbuf].enabled ? cbufs[cbuf].address : GPUVAddr{};
+        }};
+        const auto read_raw{[&](const auto& desc, u32 index) -> u32 {
+            if (desc.handle_program != ~0U) {
+                return VideoCommon::EvaluateTextureHandle(info, desc.handle_program, *gpu_memory,
+                                                          cbuf_address,
+                                                          device.GetStorageBufferAlignment(), index);
+            }
+            ASSERT(cbufs[desc.cbuf_index].enabled);
+            const GPUVAddr addr{cbufs[desc.cbuf_index].address + desc.cbuf_offset +
+                                (index << desc.size_shift)};
+            if constexpr (std::is_same_v<decltype(desc), const Shader::TextureDescriptor&>) {
+                if (desc.has_secondary) {
+                    ASSERT(cbufs[desc.secondary_cbuf_index].enabled);
+                    const GPUVAddr separate_addr{cbufs[desc.secondary_cbuf_index].address +
+                                                 desc.secondary_cbuf_offset};
+                    return (gpu_memory->Read<u32>(addr) << desc.shift_left) |
+                           (gpu_memory->Read<u32>(separate_addr) << desc.secondary_shift_left);
+                }
+            }
+            return gpu_memory->Read<u32>(addr);
+        }};
+        for (const auto& desc : info.texture_descriptors) {
+            if (desc.count > 1 && desc.handle_program != ~0U) {
+                VideoCommon::EvaluateTextureHandles(
+                    info, desc.handle_program, *gpu_memory, cbuf_address,
+                    device.GetStorageBufferAlignment(), desc.count,
+                    [&](u32, u32 raw) { handles.push_back(raw); });
+                continue;
+            }
+            for (u32 index = 0; index < desc.count; ++index) {
+                handles.push_back(VideoCommon::HandleIsStoragePointer(info, desc, index)
+                                      ? 0
+                                      : read_raw(desc, index));
+            }
+        }
+        for (const auto& desc : info.image_descriptors) {
+            for (u32 index = 0; index < desc.count; ++index) {
+                handles.push_back(read_raw(desc, index));
+            }
+        }
+    }
+}
+
 bool GraphicsPipeline::ConfigureRender(const BackHalf& half,
                                        const Tegra::Engines::Maxwell3D& view) {
     namespace Profile = VideoCommon::Nx2Profile;
@@ -848,7 +859,9 @@ bool GraphicsPipeline::ConfigureRender(const BackHalf& half,
     }
     const auto& regs{view.regs};
     const bool via_header_index{regs.sampler_binding == Maxwell::SamplerBinding::ViaHeaderBinding};
-    const u32* handle{half.handles.data()};
+    boost::container::small_vector<u32, 32> handles;
+    ReadHandles(view, handles);
+    const u32* handle{handles.data()};
     for (size_t stage = 0; stage < NUM_STAGES; ++stage) {
         if (!stages_present[stage]) {
             continue;

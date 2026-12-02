@@ -116,6 +116,33 @@ used to call the follower 29% slower. It does not reproduce: another session, an
 comparison in this document that was not taken in one session is worth nothing, and this one is the
 proof.
 
+### What the follower costs when it is on, per thread
+
+With `EDEN_NX2_GPU_PROFILE=1` all three threads report: the front (`GPU thread`), the back (`GPU back
+thread`) and GPURender (`GPU render thread`). Ocarina of Time, the follower on:
+
+| thread | CPU | what it is doing |
+|---|---|---|
+| front | 588 ms/s (58%) | waiting for the back: `split drain` 262 + `writer wait` 312 |
+| **back** | **967 ms/s (97%)** | **the wall** |
+| GPURender | 952 ms/s (95%) | of which **690 is waiting for the back**; its own work is 26% |
+
+So the work is not badly split: the back is simply still the one that matters. Two things took work
+off it without changing behaviour, both measured on the same build and spot:
+
+- **the critical section**: everything between the buffer cache lock and the unlock that only reads
+  the engine's registers now runs after the lock is released. The lock covers the draw's buffer half
+  only. 28.1 game fps before, **32.8 after**, against 32.7 with the follower off: the 14% the
+  follower used to lose.
+- **the handle reads** (`ReadHandles`): the handle values come from the constant buffers, whose
+  bindings the view already holds, so GPURender reads them and the back does not touch guest memory
+  there.
+
+What is left on the back is not movable: `bind uniforms` is dominated by comparing the constant
+buffers' **bytes** (it needs the data), `update buffers` moves data, and `method` is the game's own
+command stream. The follower cannot go past the classic path until the delta's work is what
+GPURender does, and that is a port of the fast-draw path.
+
 ## It is cost per call, not more calls
 
 1.6 against 1.7, calls per draw and cost per call:
