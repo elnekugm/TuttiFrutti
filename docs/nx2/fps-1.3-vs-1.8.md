@@ -50,6 +50,21 @@ The player's report held: 1.3 was 5% ahead of 1.8. With the retrained profile, 1
 ahead of 1.8 and 2.2% ahead of 1.3. Per-zone numbers move between these runs with the scene,
 so compare the totals, not the zones.
 
+`EDEN_NX2_GPU_PROFILE` itself costs about 12% of the frame rate here: the same scene ran 37.1
+game fps with the zone timers on and 42.1 with them off, because the counters and the
+per-method bookkeeping are per draw. Numbers taken with the profile are comparable to each
+other, and to nothing else.
+
+### Where a frame goes, and what is left
+
+`EDEN_NX2_DRAW_REUSE_PROBE=1` over 414 frames, same scene: 4 012 draws per frame, 1 795 of
+them with the state key last seen on the previous frame (44.7%, 4.12 µs to prepare, 1.34 on
+the delta path), 1 278 repeating a key already seen inside the frame (31.8%), and 939 new
+(23.4%, 6.95 µs). Preparing draws is about 13 ms of a 24 ms frame: 5.7 ms of it is the 939
+new draws, which is real work, and the full-path hits over the probe's 1.1 µs gate are
+1.119 ms. Making those hits take the delta path is therefore worth ~4-5%, not more; the way
+to more fps is parallel work (the render follower) or fewer draws, not caching.
+
 ## It is cost per call, not more calls
 
 1.6 against 1.7, calls per draw and cost per call:
