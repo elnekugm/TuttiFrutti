@@ -73,6 +73,24 @@ already reuse their stream allocation without copying, so what is left is the by
 that decides the reuse and the bind itself. Both are needed, so there is nothing left to cache
 here: the per-draw configuration cost stays with the scene's 4 000 draws.
 
+### Why the render follower cannot help a fast-draw title
+
+`RasterizerVulkan::TryUnlendDraw` lends, that is runs on the back, every draw while fast draws
+are on:
+
+```cpp
+if (VideoCommon::Nx2FastDraw::Enabled() || fast_draw_on) {
+    return lend(Reason::FastDraw);
+}
+```
+
+Fast draws are on by default and are what makes Ocarina fast today, so with the follower
+enabled every draw is lent, GPURender records none of them, and the follower only adds the
+handshakes. It can only help once the fast-draw delta itself is recorded on GPURender: the
+pipeline, the kept bindings and the delta state it inherits (`TakeReusableDraw`,
+`TakeDeltaStateFrom`, `KeptGraphicsBindingsHash`) all live on the back today. That is a port of
+the fast-draw path, not a switch, and it is where the remaining headroom is.
+
 ## It is cost per call, not more calls
 
 1.6 against 1.7, calls per draw and cost per call:
