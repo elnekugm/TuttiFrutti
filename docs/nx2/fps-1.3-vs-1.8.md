@@ -38,6 +38,18 @@ and 1.9 ran 37.1 at 26.11: **7.5% more fps from the retrained profile**, against
 proxy suggested. Use it for any comparison that has to survive scrutiny, and keep the GPU
 thread's CPU per game frame as the cost measure.
 
+Measured that way in one session, same save and spot, on the published packages:
+
+| build | game fps | GPU thread CPU per game frame |
+|---|---|---|
+| 1.3 | 36.3 | 26.63 ms |
+| 1.8 | 34.5 | 28.30 ms |
+| 1.9 | 37.1 | 26.11 ms |
+
+The player's report held: 1.3 was 5% ahead of 1.8. With the retrained profile, 1.9 is 7.5%
+ahead of 1.8 and 2.2% ahead of 1.3. Per-zone numbers move between these runs with the scene,
+so compare the totals, not the zones.
+
 ## It is cost per call, not more calls
 
 1.6 against 1.7, calls per draw and cost per call:
