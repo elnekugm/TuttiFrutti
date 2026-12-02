@@ -3300,7 +3300,7 @@ public:
     /// Fast draw (nx2_fast_draw.h): registers that only parameterize the next draw, the next
     /// constant buffer bind or the buffers a delta draw binds again, or that ProcessMethodCall
     /// handles, so writing them doesn't end draw reuse.
-    static bool IsFastDrawParameter(u32 method);
+    bool IsFastDrawParameter(u32 method) const;
     /// Methods fast draw records as light changes (constant buffer data and binds).
     static bool IsFastDrawDeltaMethod(u32 method);
     /// A vertex stream's address, size or limit (not its stride or enable).
@@ -3350,7 +3350,8 @@ private:
         // The instances after the first are drawn together once their loop ends, and they must see
         // the state they were begun with: NVN's draw macros reset the base instance (and its copy
         // in c[0][0x644]) right after the loop, before the macro returns.
-        if (draw_manager.HasDeferredDraw() && !DrawManager::IsInstanceLoopMethod(method)) {
+        if (draw_manager.HasDeferredDraw() &&
+            (fast_draw_class[method] & FastDrawInstanceLoop) == 0) {
             draw_manager.DrawDeferred(*this, true);
         }
         // A changed register that doesn't only parameterize the next draw ends fast draw reuse.
@@ -3375,6 +3376,17 @@ private:
             ProcessDirtyRegisters(method, argument);
         }
     }
+
+    /// The fast-draw classes of each method (BuildFastDrawClasses): IsFastDrawParameter chains
+    /// six predicates and ProcessMethodCall and ProcessDirtyRegisters ask the same three of them
+    /// for every register write, each a switch.
+    enum FastDrawClass : u8 {
+        FastDrawDelta = 1,
+        FastDrawInstanceLoop = 2,
+        FastDrawNeutral = 4,
+    };
+    std::array<u8, Regs::NUM_REGS> fast_draw_class{};
+    void BuildFastDrawClasses();
 
     void ConsumeSinkImpl(Core::System& system) override;
 

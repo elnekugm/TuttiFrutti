@@ -178,7 +178,7 @@ inline u64 Ticks() {
 struct ThreadData {
     std::array<u64, static_cast<size_t>(Zone::Count)> exclusive_ns{};
     std::array<u64, static_cast<size_t>(Zone::Count)> count{};
-    std::array<u64, 19> counters{}; ///< See Counter
+    std::array<u64, 21> counters{}; ///< See Counter
     std::array<u64, static_cast<size_t>(DrainSite::Count)> drain_ns{};
     std::array<u64, static_cast<size_t>(DrainSite::Count)> drain_count{};
     /// GPU waits by the zone they happened in (Other: outside every zone)
@@ -270,6 +270,8 @@ enum class Counter : u32 {
     DirectEntries,    ///< Kind::Method entries a macro wrote (the Direct flag)
     SinkEntries,      ///< Of Kind::Method entries: those the back only sank for later
     FrontSkips,       ///< State writes the front did not send (the register kept its value)
+    MultiEntries,     ///< Kind::Multi entries: a run of one method's words in one entry
+    ExecEntries,      ///< Kind::Method entries an executable method took on its own
 };
 
 /// Method calls on this thread by method (3D registers on the back, macros on the front), and
@@ -399,7 +401,8 @@ inline void Report(const char* thread_name = "GPU thread", bool report_all_conte
                         static_cast<double>(data.counters[11]) * 1e9 / window,
                         static_cast<double>(data.counters[12]) * 1e9 / window);
     line += fmt::format(" | state blocks {:.0f} ({} writes each) | cb batches {:.0f} | "
-                        "macro writes {:.0f} | sunk {:.0f} | front skips {:.0f}",
+                        "macro writes {:.0f} | sunk {:.0f} | front skips {:.0f} | "
+                        "multi {:.0f} | exec {:.0f}",
                         static_cast<double>(data.counters[13]) * 1e9 / window,
                         data.counters[13] != 0
                             ? fmt::format("{:.2f}", static_cast<double>(data.counters[14]) /
@@ -408,7 +411,9 @@ inline void Report(const char* thread_name = "GPU thread", bool report_all_conte
                         static_cast<double>(data.counters[15]) * 1e9 / window,
                         static_cast<double>(data.counters[16]) * 1e9 / window,
                         static_cast<double>(data.counters[17]) * 1e9 / window,
-                        static_cast<double>(data.counters[18]) * 1e9 / window);
+                        static_cast<double>(data.counters[18]) * 1e9 / window,
+                        static_cast<double>(data.counters[19]) * 1e9 / window,
+                        static_cast<double>(data.counters[20]) * 1e9 / window);
     std::string drains;
     for (size_t i = 0; i < data.drain_count.size(); ++i) {
         if (data.drain_count[i] != 0) {

@@ -71,6 +71,7 @@ Maxwell3D::Maxwell3D(MemoryManager& memory_manager_)
     // buffer batching both hang off this flag, so a profiled run ran a register write per entry
     // where the shipped build runs one per 128.
     fast_maxwell3d = !record_write_history && !trace_first_method_writes;
+    BuildFastDrawClasses();
 }
 
 Maxwell3D::~Maxwell3D() = default;
@@ -353,7 +354,7 @@ void Maxwell3D::ConsumeSinkImpl(Core::System& system) {
     method_sink.clear();
 }
 
-bool Maxwell3D::IsFastDrawParameter(u32 method) {
+bool Maxwell3D::IsFastDrawParameter(u32 method) const {
     switch (method) {
     case MAXWELL3D_REG_INDEX(const_buffer.size):
     case MAXWELL3D_REG_INDEX(const_buffer.address_high):
@@ -370,9 +371,20 @@ bool Maxwell3D::IsFastDrawParameter(u32 method) {
     case MAXWELL3D_REG_INDEX(index_buffer.format):
         return true;
     default:
-        return DrawManager::IsInstanceLoopMethod(method) || IsFastDrawDeltaMethod(method) ||
-               IsFastDrawVertexBuffer(method) || IsFastDrawNeutralMethod(method) ||
-               IsFastDrawReportOperand(method) || IsFastDrawVertexFormat(method);
+        return (fast_draw_class[method] &
+                (FastDrawDelta | FastDrawInstanceLoop | FastDrawNeutral)) != 0 ||
+               IsFastDrawVertexBuffer(method) || IsFastDrawReportOperand(method) ||
+               IsFastDrawVertexFormat(method);
+    }
+}
+
+void Maxwell3D::BuildFastDrawClasses() {
+    for (u32 method = 0; method < Regs::NUM_REGS; ++method) {
+        u8 bits{};
+        bits |= IsFastDrawDeltaMethod(method) ? FastDrawDelta : 0;
+        bits |= DrawManager::IsInstanceLoopMethod(method) ? FastDrawInstanceLoop : 0;
+        bits |= IsFastDrawNeutralMethod(method) ? FastDrawNeutral : 0;
+        fast_draw_class[method] = bits;
     }
 }
 
@@ -453,8 +465,8 @@ bool Maxwell3D::IsFastDrawDeltaMethod(u32 method) {
 }
 
 void Maxwell3D::ProcessMethodCall(u32 method, u32 argument, u32 nonshadow_argument, bool is_last_call) {
-    if (!DrawManager::IsInstanceLoopMethod(method) && !IsFastDrawDeltaMethod(method) &&
-        !IsFastDrawNeutralMethod(method)) {
+    if ((fast_draw_class[method] &
+         (FastDrawInstanceLoop | FastDrawDelta | FastDrawNeutral)) == 0) {
         VideoCommon::Nx2FastDraw::Break(VideoCommon::Nx2FastDraw::Reason::Method, method);
     }
     if (GetNativeMacroEngine().native_turing && method == MAXWELL3D_REG_INDEX(clear_surface)) {
@@ -1012,7 +1024,8 @@ void Maxwell3D::CallMultiMethod(Core::System& system, u32 method, const u32* bas
         return;
     }
     // As in ProcessDirtyRegisters: the paths below write without it.
-    if (draw_manager.HasDeferredDraw() && !DrawManager::IsInstanceLoopMethod(method)) [[unlikely]] {
+    if (draw_manager.HasDeferredDraw() &&
+        (fast_draw_class[method] & FastDrawInstanceLoop) == 0) [[unlikely]] {
         draw_manager.DrawDeferred(*this, true);
     }
     switch (method) {
