@@ -23,6 +23,21 @@ comparison uses the GPU back thread's CPU per frame (`host_cpu_busy_ms_per_s` ov
 Draws per frame are the same in every build (2 014–2 090) and methods per frame are the
 same (90 780–91 808), so this is not more work.
 
+### The number to compare: the game's own frame rate, not the display's
+
+The profile line's `present N/s` is the *display* rate. When the game is late the display loop
+keeps presenting, repeating the last image, so it runs at roughly twice the game's rate:
+Ocarina at 37 game fps showed 74/s. CPU per presented frame is therefore a proxy. It compares
+builds consistently, because every build was measured the same way, but it hides how many of
+those presents are repeats, and it moves if a build changes how often the display repeats.
+
+`EDEN_NX2_GUEST_THREAD_STATS=1` prints `Guest threads over 10.0 s, N presents` every ten
+seconds, and N/10 is the game's own frame rate, with each guest thread's ms per frame beside
+it. In Ocarina of Time, 1.8 ran 34.5 game fps at 28.30 ms of GPU thread CPU per game frame
+and 1.9 ran 37.1 at 26.11: **7.5% more fps from the retrained profile**, against the 4.6% the
+proxy suggested. Use it for any comparison that has to survive scrutiny, and keep the GPU
+thread's CPU per game frame as the cost measure.
+
 ## It is cost per call, not more calls
 
 1.6 against 1.7, calls per draw and cost per call:
