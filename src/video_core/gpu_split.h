@@ -787,7 +787,7 @@ public:
     /// `anywhere`: the back may issue a deferred draw with it, which can write guest memory
     /// anywhere. Port of Damfortx's state blocks (76548f0bf1), after #717's StateDelta.
     void StateWrite(Tegra::Engines::EngineInterface* engine, u32 method, u32 value,
-                    std::array<u8, 2> flags, bool breaks, bool anywhere) {
+                    std::array<u8, 2> flags, bool breaks, bool anywhere, bool draws = false) {
         if (engine != state_engine || state_count == MaxStateWrites) {
             FlushState();
             state_engine = engine;
@@ -801,6 +801,7 @@ public:
             state_breaks = true;
         }
         state_anywhere = state_anywhere || anywhere;
+        state_draws = state_draws || draws;
     }
 
     /// Defer flag: the call doesn't end fast draw reuse (nx2_fast_draw.h).
@@ -1337,6 +1338,9 @@ private:
     u32 state_break{};
     bool state_breaks{};
     bool state_anywhere{};
+    /// A write of the block may leave a deferred draw pending (SET_DRAW_BEGIN and the instance
+    /// loop's methods): the back then applies each state write through ProcessDirtyRegisters.
+    bool state_draws{};
     std::array<u64, StateFlagWords> state_flags{};
     std::array<u64, MaxStateWrites> state_writes{};
 

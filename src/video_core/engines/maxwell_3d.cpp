@@ -1911,7 +1911,9 @@ void Maxwell3D::FrontWrite(VideoCommon::GpuSplit& split, FrontState& fs, u32 met
             // it as well: GpuSplit's back puts consecutive words in one upload, which a block
             // would turn back into a ProcessCBData each.
             split.StateWrite(this, method, value, {dirty.tables[0][method], dirty.tables[1][method]},
-                             !IsFastDrawParameter(method), fs.draw_pending);
+                             !IsFastDrawParameter(method), fs.draw_pending,
+                             method == MAXWELL3D_REG_INDEX(draw.begin) ||
+                                 (fast_draw_class[method] & FastDrawInstanceLoop) != 0);
         } else {
             split.MacroWrite(this, method, argument, Writes::Noted);
         }
