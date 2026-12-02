@@ -1891,7 +1891,12 @@ void Maxwell3D::FrontWrite(VideoCommon::GpuSplit& split, FrontState& fs, u32 met
         // CallMethod for an executable write, a store for the rest). A write on its own consumes
         // the back's sink first, which the block does before its first write.
         if (fs.state_blocks && !back_owned && fs.control != Regs::ShadowRamControl::Replay &&
-            method < MacroRegistersStart) {
+            method < MacroRegistersStart && method != MAXWELL3D_REG_INDEX(draw.end) &&
+            method != MAXWELL3D_REG_INDEX(shadow_ram_control)) {
+            // draw.end keeps its own entry: GpuSplit::Execute marks it as the follower's terminal
+            // draw before calling it, and a block reaches the engine without that. A write to
+            // SET_SHADOW_RAM_CONTROL ends the block too: it decides how the writes after it are
+            // stored, and the back settles that once per block.
             split.StateWrite(this, method, value, {dirty.tables[0][method], dirty.tables[1][method]},
                              !IsFastDrawParameter(method), fs.draw_pending);
         } else {
