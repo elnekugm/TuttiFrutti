@@ -3439,6 +3439,8 @@ private:
     void VerifyCallMethod(Core::System& system, u32 method, u32 method_argument, bool is_last_call);
     /// StoreStateRegisters' stores and flags; true when any write changed a register.
     bool StoreStateRegisters(std::span<const u64, 4> flags, std::span<const u64> writes);
+    /// Sets the dirty flags a state block carries.
+    void ApplyStateFlags(std::span<const u64, 4> flags);
     /// EDEN_NX2_REG_BLOCK_VERIFY: StoreStateRegisters against a CallMethod of each write.
     void VerifyStateRegisters(Core::System& system, std::span<const u64, 4> flags,
                               std::span<const u64> writes, u32 last_break, bool changes);

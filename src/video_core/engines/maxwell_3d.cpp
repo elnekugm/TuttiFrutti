@@ -794,14 +794,56 @@ void Maxwell3D::WriteStateRegisters(Core::System& system, std::span<const u64, 4
         }
         return VerifyStateRegisters(system, flags, writes, last_break, changes);
     }
-    if (!can_store || !StoreStateRegisters(flags, writes)) {
-        for (const u64 write : writes) {
-            CallMethod(system, static_cast<u32>(write), static_cast<u32>(write >> 32), true);
+    // A block a macro gathered carries its executable writes among the state ones: those run as a
+    // CallMethod each, in the macro's own order, and the rest is the block's store. The block's
+    // flags are set again around each of them, so a draw such a write ends sees at least the flags
+    // of the writes the block holds (setting more only makes it re-check more).
+    const bool state_only = std::ranges::none_of(
+        writes, [this](u64 write) { return execution_mask[static_cast<u32>(write)]; });
+    if (can_store && state_only) {
+        if (!StoreStateRegisters(flags, writes)) {
+            for (const u64 write : writes) {
+                CallMethod(system, static_cast<u32>(write), static_cast<u32>(write >> 32), true);
+            }
+            return;
         }
-        return;
+    } else {
+        const auto tracked = shadow_state.shadow_ram_control == Regs::ShadowRamControl::Track ||
+                             shadow_state.shadow_ram_control == Regs::ShadowRamControl::TrackWithFilter;
+        bool stored{};
+        for (const u64 write : writes) {
+            const u32 method = static_cast<u32>(write);
+            const u32 value = static_cast<u32>(write >> 32);
+            if (can_store && !execution_mask[method]) {
+                ProfileMethodWrite(*this, method, value);
+                regs.reg_array[method] = value;
+                if (tracked) {
+                    shadow_state.reg_array[method] = value;
+                }
+                if (render_view_writes) [[unlikely]] {
+                    VideoCommon::Nx2RenderView::NoteWrite(*render_view_writes, method);
+                }
+                stored = true;
+            } else {
+                ApplyStateFlags(flags);
+                CallMethod(system, method, value, true);
+            }
+        }
+        if (!stored) {
+            return;
+        }
+        ApplyStateFlags(flags);
     }
     if (last_break != NoBreak && VideoCommon::Nx2FastDraw::Enabled()) {
         VideoCommon::Nx2FastDraw::Break(VideoCommon::Nx2FastDraw::Reason::Register, last_break);
+    }
+}
+
+void Maxwell3D::ApplyStateFlags(std::span<const u64, 4> flags) {
+    for (size_t word = 0; word < flags.size(); ++word) {
+        for (u64 bits = flags[word]; bits != 0; bits &= bits - 1) {
+            dirty.flags[word * 64 + static_cast<size_t>(std::countr_zero(bits))] = true;
+        }
     }
 }
 
@@ -825,11 +867,7 @@ bool Maxwell3D::StoreStateRegisters(std::span<const u64, 4> flags, std::span<con
             render_view_writes->Note(method);
         }
     }
-    for (size_t word = 0; word < flags.size(); ++word) {
-        for (u64 bits = flags[word]; bits != 0; bits &= bits - 1) {
-            dirty.flags[word * 64 + static_cast<size_t>(std::countr_zero(bits))] = true;
-        }
-    }
+    ApplyStateFlags(flags);
     return changes;
 }
 
@@ -1848,8 +1886,17 @@ void Maxwell3D::FrontWrite(VideoCommon::GpuSplit& split, FrontState& fs, u32 met
     }
     using Writes = VideoCommon::GpuSplit::Writes;
     if (from_macro) {
-        // Direct writes consume the sink first.
-        split.MacroWrite(this, method, argument, Writes::Noted);
+        // A macro's writes are its order, and state writes and executable ones come interleaved:
+        // the block the front gathers carries both, and the back applies it in that order (a
+        // CallMethod for an executable write, a store for the rest). A write on its own consumes
+        // the back's sink first, which the block does before its first write.
+        if (fs.state_blocks && !back_owned && fs.control != Regs::ShadowRamControl::Replay &&
+            method < MacroRegistersStart) {
+            split.StateWrite(this, method, value, {dirty.tables[0][method], dirty.tables[1][method]},
+                             !IsFastDrawParameter(method), fs.draw_pending);
+        } else {
+            split.MacroWrite(this, method, argument, Writes::Noted);
+        }
         fs.sink_pending = false;
     } else {
         split.Method(this, method, argument, is_last_call, nullptr, Writes::Noted);
