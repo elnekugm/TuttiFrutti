@@ -1891,14 +1891,9 @@ void Maxwell3D::FrontWrite(VideoCommon::GpuSplit& split, FrontState& fs, u32 met
         // the block the front gathers carries both, and the back applies it in that order (a
         // CallMethod for an executable write, the block's store for the rest). A write on its own
         // consumes the back's sink first, which the block does before its first write.
-        // EDEN_NX2_BLOCK_EXEC=0 keeps executable writes in entries of their own.
-        static const bool block_exec = [] {
-            const char* const value = std::getenv("EDEN_NX2_BLOCK_EXEC");
-            return value == nullptr || value[0] != '0';
-        }();
         if (fs.state_blocks && !back_owned && fs.control != Regs::ShadowRamControl::Replay &&
             method < MacroRegistersStart && method != MAXWELL3D_REG_INDEX(draw.end) &&
-            method != MAXWELL3D_REG_INDEX(shadow_ram_control) && block_exec) {
+            method != MAXWELL3D_REG_INDEX(shadow_ram_control)) {
             // draw.end keeps its own entry: GpuSplit::Execute marks it as the follower's terminal
             // draw before calling it, and a block reaches the engine without that. A write to
             // SET_SHADOW_RAM_CONTROL ends the block too: it decides how the writes after it are
