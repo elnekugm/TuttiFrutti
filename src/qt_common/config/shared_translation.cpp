@@ -309,8 +309,9 @@ std::unique_ptr<TranslationMap> InitializeTranslations(QObject* parent) {
               "frame rate smoother and more consistent."));
     INSERT(Settings, vram_usage_mode, tr("VRAM Usage Mode:"),
            tr("Selects whether the emulator should prefer to conserve memory or make maximum usage "
-              "of available video memory for performance.\nAggressive mode may impact performance "
-              "of other applications such as recording software."));
+              "of available video memory for performance.\nAuto uses the whole card when it has "
+              "more than 6 GiB of VRAM and conserves memory below that.\nAggressive mode may impact "
+              "performance of other applications such as recording software."));
     INSERT(Settings, skip_cpu_inner_invalidation, tr("Skip CPU Inner Invalidation"),
            tr("Skips certain cache invalidations during memory updates, reducing CPU usage and "
               "improving latency. This may cause soft-crashes."));
@@ -659,6 +660,7 @@ std::unique_ptr<ComboboxTranslationMap> ComboboxEnumeration(QObject* parent) {
                           {
                               PAIR(VramUsageMode, Conservative, tr("Conservative")),
                               PAIR(VramUsageMode, Aggressive, tr("Aggressive")),
+                               PAIR(VramUsageMode, Auto, tr("Auto")),
                           }});
     translations->insert(
         {Settings::EnumMetadata<Settings::RendererBackend>::Index(),
