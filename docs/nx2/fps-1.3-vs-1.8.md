@@ -208,6 +208,25 @@ That is why the back cannot be relieved by moving work: what is left in it is th
 application of the game's command stream, and the front already does the half that can be done
 ahead of it.
 
+### The handle reads belong on the back, and moving them was unsound
+
+`ReadHandles` was moved to GPURender because it only reads guest memory and the draw's view
+already carries the constant buffer bindings. It looked like a pure win: the back's `read handles`
+went from 61.8 to 13.6 ms/s and GPURender absorbed it, and the game's frame rate rose about 8%.
+
+It also made the image wrong - flicker, misplaced textures, textures without their
+transparency - and the reason is a race on the constant buffer memory the handle words live in:
+the game rewrites the same constant buffer block on every draw (2.4M words a second), the back
+writes it as it runs draw N's methods and then posts draw N's packet, and the ring lets the back
+run ahead. By the time GPURender plays packet N and reads the handles, that memory can already
+hold draw N+1's. Reading them on the back reads them at the draw's point in the stream, which is
+the only point where they are the right ones; that is what the delta path's `handle_spans` and
+`ReachesWords` are for.
+
+So the move is reverted whatever it costs (about 46 ms/s of the back). Seeding the render view's
+bindings does not help: the staleness is not in the view, which is seeded with every stage's
+bindings, but in the guest memory the handles are read from.
+
 ## It is cost per call, not more calls
 
 1.6 against 1.7, calls per draw and cost per call:
