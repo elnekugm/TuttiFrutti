@@ -5254,12 +5254,12 @@ void RasterizerVulkan::TraceRenderState(bool is_indexed, const char* outcome,
                       stream.stride.Value(), stream.frequency,
                       buffer_cache_runtime.IsVertexRepacked(static_cast<u32>(binding)));
             if (std::getenv("EDEN_NX2_VERTEX_DUMP") != nullptr) {
-                const auto device = gpu_memory->GpuToCpuAddress(stream.Address());
+                const auto cpu_addr = gpu_memory->GpuToCpuAddress(stream.Address());
                 LOG_INFO(Render_Vulkan,
                          "Vertex stream {}: address={:#x} device={} gpu_modified={}",
                          binding, stream.Address(),
-                         device ? fmt::format("{:#x}", *device) : std::string{"unmapped"},
-                         device && buffer_cache.IsRegionGpuModified(*device, 4096));
+                         cpu_addr ? fmt::format("{:#x}", *cpu_addr) : std::string{"unmapped"},
+                         cpu_addr && buffer_cache.IsRegionGpuModified(*cpu_addr, 4096));
             }
         }
     }
