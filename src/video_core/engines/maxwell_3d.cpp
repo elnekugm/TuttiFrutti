@@ -767,39 +767,44 @@ void Maxwell3D::WriteStateRegisters(Core::System& system, std::span<const u64, 4
                                     std::span<const u64> writes, u32 last_break) {
     ConsumeSink(system);
     // The front sends only writes that change its copy of the register, which is the back's but
-    // for registers the back changes itself: each normally changes the register here too, and is
-    // then all CallMethod would do for it. Otherwise, and where CallMethod takes other paths,
-    // the writes go one by one.
-    bool changes = fast_maxwell3d && executing_macro == 0 && !perf_verify &&
-                   SkipSameValueWrites() &&
-                   shadow_state.shadow_ram_control != Regs::ShadowRamControl::Replay &&
-                   !draw_manager.HasDeferredDraw();
-    for (size_t i = 0; changes && i < writes.size(); ++i) {
-        changes = regs.reg_array[static_cast<u32>(writes[i])] != static_cast<u32>(writes[i] >> 32);
-    }
+    // for registers the back changes itself. Where that holds, storing the block is all CallMethod
+    // would do for each write, so one pass stores them and reports whether any register changed;
+    // a block that changed none falls back to CallMethod below.
+    const bool can_store = fast_maxwell3d && executing_macro == 0 && !perf_verify &&
+                           SkipSameValueWrites() &&
+                           shadow_state.shadow_ram_control != Regs::ShadowRamControl::Replay &&
+                           !draw_manager.HasDeferredDraw();
     if (reg_block_verify) {
+        bool changes = can_store;
+        for (size_t i = 0; changes && i < writes.size(); ++i) {
+            changes =
+                regs.reg_array[static_cast<u32>(writes[i])] != static_cast<u32>(writes[i] >> 32);
+        }
         return VerifyStateRegisters(system, flags, writes, last_break, changes);
     }
-    if (!changes) {
+    if (!can_store || !StoreStateRegisters(flags, writes)) {
         for (const u64 write : writes) {
             CallMethod(system, static_cast<u32>(write), static_cast<u32>(write >> 32), true);
         }
         return;
     }
-    StoreStateRegisters(flags, writes);
     if (last_break != NoBreak && VideoCommon::Nx2FastDraw::Enabled()) {
         VideoCommon::Nx2FastDraw::Break(VideoCommon::Nx2FastDraw::Reason::Register, last_break);
     }
 }
 
-void Maxwell3D::StoreStateRegisters(std::span<const u64, 4> flags, std::span<const u64> writes) {
+// Stores `writes` and sets `flags`, in one pass over the writes: returns whether any of them
+// changed a register (a block of writes the back already held is not stored this way).
+bool Maxwell3D::StoreStateRegisters(std::span<const u64, 4> flags, std::span<const u64> writes) {
     const auto control = shadow_state.shadow_ram_control;
     const bool tracked =
         control == Regs::ShadowRamControl::Track || control == Regs::ShadowRamControl::TrackWithFilter;
+    bool changes = false;
     for (const u64 write : writes) {
         const u32 method = static_cast<u32>(write);
         const u32 value = static_cast<u32>(write >> 32);
         ProfileMethodWrite(*this, method, value);
+        changes = changes || regs.reg_array[method] != value;
         regs.reg_array[method] = value;
         if (tracked) {
             shadow_state.reg_array[method] = value;
@@ -813,6 +818,7 @@ void Maxwell3D::StoreStateRegisters(std::span<const u64, 4> flags, std::span<con
             dirty.flags[word * 64 + static_cast<size_t>(std::countr_zero(bits))] = true;
         }
     }
+    return changes;
 }
 
 void Maxwell3D::VerifyStateRegisters(Core::System& system, std::span<const u64, 4> flags,

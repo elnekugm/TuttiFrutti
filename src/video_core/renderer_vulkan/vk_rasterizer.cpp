@@ -2235,7 +2235,18 @@ bool RasterizerVulkan::TryUnlendDraw(bool is_indexed, u32 instance_count) {
         lock.unlock();
         return lend(Reason::Repack);
     }
-    buffer_cache.BeginGraphicsUniforms(nullptr);
+    // What this draw rebound, and the constant buffer data written since the last draw that kept
+    // its uniforms: the same delta the fast-draw path takes (TakeReusableDraw), so a slot no write
+    // reached binds its stream allocation again (RebindKeptUniform) instead of being compared and
+    // re-streamed. Without it the keep starts empty every draw, which is what nullptr did.
+    static const bool keep_uniforms = [] {
+        const char* const value = std::getenv("EDEN_NX2_RENDER_UNLEND_UNIFORM_KEEP");
+        return value == nullptr || value[0] != '0';
+    }();
+    if (keep_uniforms) {
+        VideoCommon::Nx2FastDraw::TakeDelta(taken_delta);
+    }
+    buffer_cache.BeginGraphicsUniforms(keep_uniforms ? &taken_delta : nullptr);
     uniform_writes_lost = taken_delta_unconsumed = false;
     UnlentDraw draw{
         .rasterizer = this,

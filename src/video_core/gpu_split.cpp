@@ -1733,18 +1733,27 @@ void GpuSplit::BackLoop(std::stop_token stop_token) {
         u64 last_store = read_position;
         // Before any entry runs, so a front that sees these entries consumed also sees this.
         back_quiet.store(false, std::memory_order_seq_cst);
+        u32 since_check = 0;
         while (read_position != available) {
             const size_t index = read_position & RingMask;
-            // A draw packet records beside every entry: the scheduler joins it (JoinRender).
-            if (RenderPending()) {
-                ++render_overlap_entries;
-            }
             back_entry_start = read_position;
             const size_t size =
                 Execute(&ring[index], std::min<u64>(available - read_position, RingWords - index));
             read_position += size != 0 ? size : RingWords - index;
-            if (hook_requested.load(std::memory_order_relaxed) &&
-                idle_hook != nullptr) [[unlikely]] {
+            // Everything below reads what the other threads write: hook_requested and wait_target
+            // are atomics the front stores, and RenderPending is the render thread's position.
+            // Reading them once per 8 entries costs a few microseconds at worst, inside what the
+            // waits they serve spin for, and keeps those cache lines out of the per-entry path.
+            // The overlap count is therefore sampled (one entry in 8) while a packet is pending.
+            if (++since_check != 8) {
+                continue;
+            }
+            since_check = 0;
+            // A draw packet records beside every entry: the scheduler joins it (JoinRender).
+            if (RenderPending()) {
+                ++render_overlap_entries;
+            }
+            if (hook_requested.load(std::memory_order_relaxed) && idle_hook != nullptr) [[unlikely]] {
                 if (!Posts(PostedOp::IdleHook)) {
                     WaitRender();
                 }

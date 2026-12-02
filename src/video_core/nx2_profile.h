@@ -81,6 +81,9 @@ enum class Zone : u32 {
     BindUniforms,         ///< BindHostStageBuffers: a stage's uniform buffer bindings
     BindStorage,          ///< BindHostStageBuffers: a stage's storage buffer bindings
     BindTextureBuffers,   ///< BindHostStageBuffers: a stage's texture buffer bindings
+    UpdateStageBuffers,   ///< The uniform, storage and texture buffer bindings of every stage
+    SyncVertex,           ///< BindHostGeometryBuffers: each vertex buffer's sync, upload and bind
+    IndexGeometry,        ///< BindHostGeometryBuffers: the index buffer's update and bind
     Count,
 };
 
@@ -97,6 +100,7 @@ inline constexpr std::array<const char*, static_cast<size_t>(Zone::Count)> zone_
     "present", "worker idle",
     "present wait", "queue submit", "compute storage", "compute images", "compute buffers",
     "compute downloads", "bind uniforms", "bind storage", "bind texture buffers",
+    "update stage buffers", "sync vertex", "index geometry",
 };
 
 static_assert(static_cast<size_t>(Zone::Count) <= StutterTrace::ZoneSlots);
