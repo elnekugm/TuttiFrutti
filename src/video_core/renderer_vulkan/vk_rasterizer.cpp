@@ -2097,7 +2097,16 @@ bool RasterizerVulkan::TryUnlendDraw(bool is_indexed, u32 instance_count) {
     if (first + count > (u64{1} << 24)) {
         return lend(Reason::Diagnostics);
     }
-    if (VideoCommon::Nx2FastDraw::Enabled() || fast_draw_on) {
+    // Nx2FastDraw is on unless a test turns it off, so this gate lends every draw and the follower
+    // records none. EDEN_NX2_RENDER_UNLEND_FASTDRAW=1 lets them through instead, and the follower
+    // records them with its own fast-draw delta. Measured on Ocarina of Time, standing still, one
+    // build: 42.1 game fps with the follower off and about 30 with it on, because the unlent path
+    // looks the pipeline up and configures on GPURender for almost every draw (276k kept against
+    // 7.96M looked up) while the classic delta keeps both. The gate stays closed until that delta
+    // is what GPURender records; the switch is here so the rest of the port can be tested.
+    static const bool unlend_fastdraw = std::getenv("EDEN_NX2_RENDER_UNLEND_FASTDRAW") != nullptr;
+    if (!(unlend_fastdraw && split.UnlendsFastDelta()) &&
+        (VideoCommon::Nx2FastDraw::Enabled() || fast_draw_on)) {
         return lend(Reason::FastDraw);
     }
     if (regs.transform_feedback_enabled != 0) {

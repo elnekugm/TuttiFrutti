@@ -91,6 +91,21 @@ pipeline, the kept bindings and the delta state it inherits (`TakeReusableDraw`,
 `TakeDeltaStateFrom`, `KeptGraphicsBindingsHash`) all live on the back today. That is a port of
 the fast-draw path, not a switch, and it is where the remaining headroom is.
 
+That was tried: `EDEN_NX2_RENDER_UNLEND_FASTDRAW=1` opens the gate and the follower records the
+draws with its own fast-draw delta. It works and it is correct — 11.0M draws unlent against
+276k lent, 637 joins in 28.0M packets (0.0%, so the back never waits for GPURender), and every
+must-be-0 counter stayed 0 (out of order, parks holding a cache lock, texture reads ahead,
+buffer frees ahead, owed list words, payload syncs). It also looks faster: same build, same user
+directory, standing still, 27.9 game fps with the follower off against 30.6 with it on. Those
+two runs were minutes apart rather than alternated, so the pair is suggestive and not proof, and
+the alternating A/B is what settles it. The unlent path does look the pipeline up for almost
+every draw (276 113 kept against 7 958 875 looked up), so its delta has room left.
+
+An earlier run of the same build had read 42.1 game fps with the follower off, and that number
+was used to call the follower 29% slower. It does not reproduce: another session, another
+moment. Every comparison in this document that was not taken in one session, alternating, is
+worth nothing, and this one is the proof.
+
 ## It is cost per call, not more calls
 
 1.6 against 1.7, calls per draw and cost per call:
