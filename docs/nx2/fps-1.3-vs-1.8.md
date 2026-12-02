@@ -55,14 +55,44 @@ about 1.4% of noise.
 | The follower's `make_shared<const std::vector<DescriptorUpdateEntry>>` | read the code | only under `can_defer`, that is, with the follower on. |
 | `PreparedBinding` copied per call | read the code | passed by const reference, and its `rescaling` array is 6 words. |
 
-## What is left
+## The cause: the checked-in PGO profile, not the code
 
-The refactor split `Configure` into `ConfigureImpl`/`ConfigureDelta` and routed the
-non-deferred path through `RecordPreparedBinding`. That is a code-generation change: the
-same calls cost 10-37% more. Confirming it means either restoring a single `Configure`
-for the non-deferred path and re-measuring, or bisecting the three follower commits with a
-revert. Both are multi-build work with no guarantee: the diff says the code is there, not
-that it is the cause.
+It is a code-*generation* change, as the paragraph above guessed, but the code is not at
+fault. The release builds compile with `-fprofile-use=lichii-windows.profdata`, a profile
+trained **on 1.3 on 19 November** and used unchanged by 1.5, 1.6, 1.7 and 1.8. `docs/CI.md`
+says what that costs:
+
+> "A profile older than the source only produces warnings. Functions whose code changed
+> since training lose their profile data and are compiled as in the ThinLTO build."
+
+Three measurements fix the conclusion:
+
+- **Without PGO the code is not slower.** The same tree, the same flags, one build each
+  side: 1.6's source 17.20 ms per frame against HEAD's 16.67 (HEAD wins, inside the ±0.26
+  of two runs of one binary). The regression needs PGO to appear.
+- **The profile no longer covers the hot path.** Recompiling today's `vk_graphics_pipeline.cpp`
+  and `maxwell_3d.cpp` with that profile reports 206 `count discarded` warnings — the
+  profile has counts for the function but its control flow changed — including
+  `StoreStateRegisters`, `CallMethod`, `CallMultiMethod`, `ConsumeSink` and the
+  `GraphicsPipeline` constructor. The functions the follower refactor renamed or added
+  (`ConfigureImpl`'s new signature, `RecordBinding`, `ConfigureBack`, `TryUnlendDraw`) have
+  no entry at all.
+- **Retraining gives the fps back.** Retrained with the recipe in `docs/CI.md` (an
+  instrumented build, a five-minute Ocarina run, `llvm-profdata merge`), then rebuilt with
+  the same flags and the same source, against the published 1.8, alternating runs:
+  1.8 14.25 and 14.58 ms per frame, retrained 13.66 and 13.84. **−0.67 ms per frame, +4.6%
+  of fps**, and not from doing less work: the retrained runs did slightly *more* methods per
+  frame (92 100 against 91 200). The gain sits in the zones the profile had lost — `method`
+  −0.42 ms (the register write path), `bind stage buffers` −0.16, `update buffers` −0.16,
+  `read handles` −0.08 — and the build lands where the 1.6 release does today (13.55-13.81
+  on the same machine).
+
+So the fix for this regression is to replace `lichii-windows.profdata` with a retrained one,
+not to revert code. The replacement committed here comes from five minutes of Ocarina of
+Time plus a couple of minutes of Mario Kart World and Kirby Air Riders, since a profile
+trained on one game marks the rest of the driver as cold; `eglantine.profdata`, the Linux
+profile, still dates from before the refactor and needs the same retrain on Linux. Retrain
+after any refactor of per-draw or per-method code.
 
 ## Notes for whoever continues
 

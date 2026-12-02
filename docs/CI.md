@@ -89,9 +89,9 @@ Build artifacts are retained for seven days. Published GitHub Release assets rem
 
 ## Windows PGO profile
 
-`windows-x86_64-pgo` is the `windows-x86_64` build plus `-fprofile-use=lichii-windows.profdata`. The profile is an LLVM indexed IR profile from clang-cl, so its function names use the MSVC ABI. Linux's `eglantine.profdata` uses Itanium names, and clang-cl cannot use it. The committed profile comes from about six minutes of Ocarina of Time gameplay. Code that run never reached gets no profile data, so other games gain less.
+`windows-x86_64-pgo` is the `windows-x86_64` build plus `-fprofile-use=lichii-windows.profdata`. The profile is an LLVM indexed IR profile from clang-cl, so its function names use the MSVC ABI. Linux's `eglantine.profdata` uses Itanium names, and clang-cl cannot use it. The committed profile was retrained on 2026-12-01 from about five minutes of Ocarina of Time plus a couple of minutes of Mario Kart World and Kirby Air Riders, so it covers three titles. Code that no run reached gets no profile data, so other games gain less.
 
-A profile older than the source only produces warnings. Functions whose code changed since training lose their profile data and are compiled as in the ThinLTO build. Retrain when those warnings cover code that matters, or when the LLVM version changes. clang-cl reads only the indexed format its own LLVM writes, so use the version that `tools/windows/install-llvm.ps1` installs.
+A profile older than the source only produces warnings. Functions whose code changed since training lose their profile data and are compiled as in the ThinLTO build. Retrain when those warnings cover code that matters, or when the LLVM version changes. The 19 November profile had lost the per-draw and per-method path — `ConfigureImpl` had been renamed, and `StoreStateRegisters`, `CallMethod`, `CallMultiMethod` and `ConsumeSink` reported `count discarded` — which cost 1.7 and later 4.6% of fps in Ocarina of Time against the same source retrained. `eglantine.profdata` still dates from 17 November and needs the same treatment on Linux. clang-cl reads only the indexed format its own LLVM writes, so use the version that `tools/windows/install-llvm.ps1` installs.
 
 To retrain:
 

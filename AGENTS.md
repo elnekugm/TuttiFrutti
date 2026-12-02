@@ -162,6 +162,14 @@ Use these before guessing. All are off unless the variable is set; pass them as 
 - Every fix gets its own debug build on that PC in `C:\Users\Zortos\.capy\work\lichii-debug\<build>\` and a desktop shortcut `Lichii Debug - <Game> - <fix>` that launches it with the owner's existing user data and keeps the log next to the build, so the owner can run it and send the log back.
 - Bundle a round's candidate fixes into one build behind env switches, so the owner tests one package and A/Bs it live through the debug server instead of one build per idea.
 
+Release packages are not the debug builds: the Windows release adds
+`-fprofile-use=lichii-windows.profdata` (a checked-in profile, see `docs/CI.md`). An fps
+difference between two releases is therefore not necessarily code — a profile older than the
+source silently deoptimizes every function whose code changed since training, and the 1.6 to
+1.8 regression was exactly that: retraining a 12-day-old profile gave back 4.6% of fps with
+the same sources. Before bisecting code for a release-to-release fps loss, compare the
+profile's age against the hot files and read the build's `count discarded` warnings.
+
 ## Toggles and merging
 
 - Experiment switches (env flags that pick between candidate fixes) never merge to nx2. A proven fix ships as unconditional behaviour, and a disproven one is dropped.
