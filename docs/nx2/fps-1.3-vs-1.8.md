@@ -140,8 +140,15 @@ off it without changing behaviour, both measured on the same build and spot:
 
 What is left on the back is not movable: `bind uniforms` is dominated by comparing the constant
 buffers' **bytes** (it needs the data), `update buffers` moves data, and `method` is the game's own
-command stream. The follower cannot go past the classic path until the delta's work is what
-GPURender does, and that is a port of the fast-draw path.
+command stream.
+
+With the handle reads moved, the back's `read handles` went from 61.8 to 13.6 ms/s and GPURender's
+`configure` from 63.7 to 119.0, taking the work as intended. With the profile on, the same run read
+**31.6 game fps against 28.5 before the move**, and since the profile costs about 12%, the follower
+is now above the classic path rather than level with it: about 35 against 32.7, an 8% gain. The back
+is still the wall at 97%, with `method` (the game's command stream) as its largest zone.
+
+Past that, only the delta's work would help, and that is a port of the fast-draw path.
 
 ## It is cost per call, not more calls
 
