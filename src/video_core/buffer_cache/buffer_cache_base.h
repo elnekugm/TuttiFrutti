@@ -1033,6 +1033,10 @@ private:
         u64 mismatches{};
     } uniform_keep;
 
+    /// EDEN_NX2_GPU_PROFILE: the (address, size, buffer) the last bind of each stage slot resolved,
+    /// to count how often a per-draw uniform buffer rewrite resolves to the same binding.
+    std::array<std::array<u64, NUM_STAGES>, NUM_GRAPHICS_UNIFORM_BUFFERS> uniform_bind_key{};
+
     boost::container::small_vector<BufferCopy, 4> upload_copies;
 
     MemoryTracker memory_tracker;

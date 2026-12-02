@@ -78,6 +78,9 @@ enum class Zone : u32 {
     ComputeImages,        ///< A dispatch's texture handles, image views and texture buffers
     ComputeBuffers,       ///< A dispatch's buffer lookups, uploads, write marks and binds
     ComputeDownloads,     ///< Early read downloads recorded right behind a dispatch
+    BindUniforms,         ///< BindHostStageBuffers: a stage's uniform buffer bindings
+    BindStorage,          ///< BindHostStageBuffers: a stage's storage buffer bindings
+    BindTextureBuffers,   ///< BindHostStageBuffers: a stage's texture buffer bindings
     Count,
 };
 
@@ -93,7 +96,7 @@ inline constexpr std::array<const char*, static_cast<size_t>(Zone::Count)> zone_
     "compute pipeline miss", "pipeline wait", "shader capture", "texture cache", "GPU wait",
     "present", "worker idle",
     "present wait", "queue submit", "compute storage", "compute images", "compute buffers",
-    "compute downloads",
+    "compute downloads", "bind uniforms", "bind storage", "bind texture buffers",
 };
 
 static_assert(static_cast<size_t>(Zone::Count) <= StutterTrace::ZoneSlots);
@@ -171,7 +174,7 @@ inline u64 Ticks() {
 struct ThreadData {
     std::array<u64, static_cast<size_t>(Zone::Count)> exclusive_ns{};
     std::array<u64, static_cast<size_t>(Zone::Count)> count{};
-    std::array<u64, 11> counters{}; ///< See Counter
+    std::array<u64, 13> counters{}; ///< See Counter
     std::array<u64, static_cast<size_t>(DrainSite::Count)> drain_ns{};
     std::array<u64, static_cast<size_t>(DrainSite::Count)> drain_count{};
     /// GPU waits by the zone they happened in (Other: outside every zone)
@@ -255,6 +258,8 @@ enum class Counter : u32 {
     ListCopies,     ///< Command list pages copied back after the work that wrote them
     ListCopiesReused, ///< Of ListCopies: into the page's copy from earlier in the open tick
     StagingCreates, ///< Vulkan staging buffers created
+    UniformBindCalls, ///< Uniform buffer binds a stage slot resolved
+    UniformBindSame, ///< Of those: the slot's previous bind was the same address, size and buffer
 };
 
 /// Method calls on this thread by method (3D registers on the back, macros on the front), and
@@ -380,6 +385,9 @@ inline void Report(const char* thread_name = "GPU thread", bool report_all_conte
                         static_cast<double>(data.counters[8]) * 1e9 / window,
                         static_cast<double>(data.counters[9]) * 1e9 / window,
                         static_cast<double>(data.counters[10]) * 1e9 / window);
+    line += fmt::format(" | uniform binds {:.0f} ({:.0f} same address)",
+                        static_cast<double>(data.counters[11]) * 1e9 / window,
+                        static_cast<double>(data.counters[12]) * 1e9 / window);
     std::string drains;
     for (size_t i = 0; i < data.drain_count.size(); ++i) {
         if (data.drain_count[i] != 0) {

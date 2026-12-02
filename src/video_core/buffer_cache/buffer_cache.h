@@ -1886,11 +1886,16 @@ void BufferCache<P>::BindHostGeometryBuffers(bool is_indexed) {
 
 template <class P>
 void BufferCache<P>::BindHostStageBuffers(size_t stage) {
-    BindHostGraphicsUniformBuffers(stage);
+    {
+        Nx2Profile::Scope scope{Nx2Profile::Zone::BindUniforms};
+        BindHostGraphicsUniformBuffers(stage);
+    }
     if (channel_state->enabled_storage_buffers[stage] != 0) {
+        Nx2Profile::Scope scope{Nx2Profile::Zone::BindStorage};
         BindHostGraphicsStorageBuffers(stage);
     }
     if (channel_state->enabled_texture_buffers[stage] != 0) {
+        Nx2Profile::Scope scope{Nx2Profile::Zone::BindTextureBuffers};
         BindHostGraphicsTextureBuffers(stage);
     }
 }
@@ -2827,6 +2832,19 @@ void BufferCache<P>::BindHostGraphicsUniformBuffer(size_t stage, u32 index, u32 
     const Binding& binding = channel_state->uniform_buffers[stage][index];
     const DAddr device_addr = binding.device_addr;
     const u32 size = (std::min)(binding.size, (*channel_state->uniform_buffer_sizes)[stage][index]);
+    if (Nx2Profile::Enabled()) [[unlikely]] {
+        // The guest rewrites a stage's uniform buffer descriptors every draw. Does the slot
+        // resolve to the same binding as its previous bind? If it mostly does, the bind is
+        // repeated work: Vulkan keeps the binding.
+        const u64 key = (u64{device_addr} * 0x9E3779B97F4A7C15ULL) ^
+                        (u64{size} * 0xC2B2AE3D27D4EB4FULL) ^ u64{binding.buffer_id.index};
+        u64& last = uniform_bind_key[index][stage];
+        Nx2Profile::Add(Nx2Profile::Counter::UniformBindCalls, 1);
+        if (last == key) {
+            Nx2Profile::Add(Nx2Profile::Counter::UniformBindSame, 1);
+        }
+        last = key;
+    }
     Buffer& buffer = slot_buffers[binding.buffer_id];
     const bool has_host_buffer = binding.buffer_id != NULL_BUFFER_ID;
     // Native programs keep tables next to their code in a 64 KiB bank read with indirect offsets
