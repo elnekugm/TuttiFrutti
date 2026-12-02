@@ -310,8 +310,9 @@ public:
     }
     /// The back: the buffer bindings and the handle values, from the engine set by SetEngine.
     void ConfigureBack(bool is_indexed, BackHalf& half, GuestDescriptorQueue& capture);
-    /// GPURender: the texture and image handles, read from the constant buffers `engine` holds.
-    /// It only reads guest memory, so it runs on the side that has the engine's view.
+    /// The back: the texture and image handles, read from the constant buffers `engine` holds. The
+    /// render view starts without bindings and only learns the ones the guest makes after it
+    /// exists, so the side that holds the engine's bindings reads them.
     void ReadHandles(const Tegra::Engines::Maxwell3D& engine,
                      boost::container::small_vector<u32, 32>& handles);
     /// GPURender: the images, the descriptors and the binding, from `view`.

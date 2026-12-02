@@ -742,6 +742,10 @@ void GraphicsPipeline::ConfigureBack(bool is_indexed, BackHalf& half,
                                      GuestDescriptorQueue& capture) {
     namespace Profile = VideoCommon::Nx2Profile;
     buffer_cache.SetUniformBuffersState(enabled_uniform_buffer_masks, &uniform_buffer_sizes);
+    // The handle values come from the constant buffers the draw binds: read on this side, from the
+    // engine's own bindings (vulkan: a render view starts with none and only learns the binds the
+    // guest makes after it exists).
+    ReadHandles(*maxwell3d, half.handles);
     {
         Profile::Scope scope{Profile::Zone::ReadHandles};
         for (size_t stage = 0; stage < NUM_STAGES; ++stage) {
@@ -758,8 +762,6 @@ void GraphicsPipeline::ConfigureBack(bool is_indexed, BackHalf& half,
                                                        desc.indirect_offset);
                 ++ssbo_index;
             }
-            // The handle values are read on GPURender (ReadHandles): they only need the constant
-            // buffer bindings, which its view holds, so the back does not touch guest memory here.
         }
     }
     for (size_t stage = 0; stage < NUM_STAGES; ++stage) {
@@ -859,9 +861,7 @@ bool GraphicsPipeline::ConfigureRender(const BackHalf& half,
     }
     const auto& regs{view.regs};
     const bool via_header_index{regs.sampler_binding == Maxwell::SamplerBinding::ViaHeaderBinding};
-    boost::container::small_vector<u32, 32> handles;
-    ReadHandles(view, handles);
-    const u32* handle{handles.data()};
+    const u32* handle{half.handles.data()};
     for (size_t stage = 0; stage < NUM_STAGES; ++stage) {
         if (!stages_present[stage]) {
             continue;
