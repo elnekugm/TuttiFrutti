@@ -3231,6 +3231,46 @@ public:
     void WriteStateRegisters(Core::System& system, std::span<const u64, 4> flags,
                              std::span<const u64> writes, u32 last_break);
 
+    /// A run of register writes a macro running on this thread makes (MacroEngine::Execute): one
+    /// block instead of a CallMethod each, as the split's front sends its own state writes. The run
+    /// has to be applied before anything reads one of its registers - the macro's own register
+    /// reads and a DMA read's address - so Flush is called there and when the macro ends.
+    struct MacroWrites {
+        static constexpr u32 Capacity = 128;
+        std::array<u64, Capacity> writes{};
+        std::array<u64, 4> flags{};
+        u32 count{};
+        u32 last_break{NoBreak};
+
+        /// Whether a block can carry this write: a state register, and no shadow RAM replay (whose
+        /// value only the engine can produce).
+        [[nodiscard]] bool Gathers(const Maxwell3D& engine, u32 method) const {
+            return !engine.execution_mask[method] &&
+                   engine.shadow_state.shadow_ram_control != Regs::ShadowRamControl::Replay;
+        }
+        void Append(const Maxwell3D& engine, u32 method, u32 value) {
+            if (!engine.IsFastDrawParameter(method)) {
+                last_break = method;
+            }
+            for (const auto& table : engine.dirty.tables) {
+                const u32 flag = table[method];
+                flags[flag / 64] |= u64{1} << (flag % 64);
+            }
+            writes[count++] = u64{method} | (u64{value} << 32);
+        }
+        void Flush(Core::System& system, Maxwell3D& engine) {
+            if (count == 0) {
+                return;
+            }
+            const u32 amount = count;
+            count = 0;
+            engine.WriteStateRegisters(system, flags, std::span<const u64>{writes.data(), amount},
+                                       last_break);
+            flags = {};
+            last_break = NoBreak;
+        }
+    };
+
     /// GPU thread split with macros on its front half (gpu_split.h, EDEN_NX2_SPLIT=2), called by
     /// the front instead of CallMethod: runs macros and macro uploads against a copy of the
     /// registers and sends the register writes to the back thread.

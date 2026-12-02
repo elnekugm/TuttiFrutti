@@ -1398,6 +1398,12 @@ void MacroEngine::Execute(Core::System& system, Engines::Maxwell3D& maxwell3d, u
         }
         // A method write of the macro (also what a remembered call replays).
         bool read_memory = false;
+        // The macro's state writes, applied as one block (Maxwell3D::MacroWrites) instead of a
+        // CallMethod each; the flush before any register read below keeps them in order.
+        Maxwell3D::MacroWrites gathered;
+        SCOPE_EXIT {
+            gathered.Flush(system, maxwell3d);
+        };
         const auto emit = [&](u32 address, u32 value) {
                 if (address >= 0xe00) return false;
                 if (split_writes != nullptr && !(*split_writes)[address]) {
@@ -1414,8 +1420,15 @@ void MacroEngine::Execute(Core::System& system, Engines::Maxwell3D& maxwell3d, u
                                  modes[0], modes[1], modes[2], modes[3]);
                     }
                 }
-                {
-                    VideoCommon::Nx2Profile::Scope method_scope{VideoCommon::Nx2Profile::Zone::Method};
+                if (gathered.Gathers(maxwell3d, address)) {
+                    gathered.Append(maxwell3d, address, value);
+                    if (gathered.count == Maxwell3D::MacroWrites::Capacity) {
+                        gathered.Flush(system, maxwell3d);
+                    }
+                } else {
+                    gathered.Flush(system, maxwell3d);
+                    VideoCommon::Nx2Profile::Scope method_scope{
+                        VideoCommon::Nx2Profile::Zone::Method};
                     maxwell3d.CallMethod(system, address, value, true);
                 }
                 // Turing MME memory reads (methods 0x550 SET_MME_MEM_ADDRESS_A/B, 0x558 data RAM
@@ -1424,6 +1437,8 @@ void MacroEngine::Execute(Core::System& system, Engines::Maxwell3D& maxwell3d, u
                 constexpr u32 MemAddressA = 0x154, MemAddressB = 0x155, DataRamAddress = 0x156;
                 constexpr u32 DmaRead = 0x157, DmaReadFifoed = 0x158;
                 if (address == DmaRead || address == DmaReadFifoed) {
+                    // The addresses below are registers this macro may have just written.
+                    gathered.Flush(system, maxwell3d);
                     read_memory = true;
                     const GPUVAddr source = (GPUVAddr{maxwell3d.GetRegisterValue(MemAddressA) & 0x1ffffff} << 32) |
                                             maxwell3d.GetRegisterValue(MemAddressB);
@@ -1516,6 +1531,7 @@ void MacroEngine::Execute(Core::System& system, Engines::Maxwell3D& maxwell3d, u
             const auto result = native_jit->Execute(
                 method, fifo, std::span<u32>{*native_interpreter.active_dram},
                 [&](u32 address) {
+                    gathered.Flush(system, maxwell3d);
                     return address < Maxwell3D::Regs::NUM_REGS ? maxwell3d.GetRegisterValue(address) : 0U;
                 },
                 emit);
@@ -1562,7 +1578,10 @@ void MacroEngine::Execute(Core::System& system, Engines::Maxwell3D& maxwell3d, u
         fifo.assign(parameters.begin(), parameters.end());
         const u64 code_generation = native_code_generation;
         const auto result = native_interpreter.Execute(native_code, method, fifo,
-            [&](u32 address) { return address < Maxwell3D::Regs::NUM_REGS ? maxwell3d.GetRegisterValue(address) : 0U; },
+            [&](u32 address) {
+                gathered.Flush(system, maxwell3d);
+                return address < Maxwell3D::Regs::NUM_REGS ? maxwell3d.GetRegisterValue(address) : 0U;
+            },
             [&](u32 address, u32 value) {
                 if (use_memo) {
                     native_writes.emplace_back(address, value);
