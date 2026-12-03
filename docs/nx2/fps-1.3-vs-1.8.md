@@ -396,7 +396,80 @@ trained on one game marks the rest of the driver as cold. The Linux profile,
 GPU traces: compiling the hot files against it reports none of the 260 discarded counts the
 old one gave. Retrain after any refactor of per-draw or per-method code.
 
+## The instrument is not free, and it is not spread evenly
+
+`EDEN_NX2_GPU_PROFILE=1` costs about 3.8 ms of a frame on this machine, and it costs it where
+the events are. The same build, the same spot, alternating: **25.08 and 25.24 ms a frame with
+it, 21.38 without** (46.8 game frames a second). `ProfileMethodWrite` runs for every 3D
+register write and touches a thread-local counter array twice for it, so the zones with the
+most events - `method`, `bind uniforms`, `bind stage buffers`, `push descriptors` - carry most
+of that, and the back's `method` zone reads 59 ns a call where the shipped path, with
+`g_enabled` false, pays one predictable branch instead. Read the profile's zones as a share of
+the back, not as the cost of what ships.
+
+The counters are honest even where the times are not, and they say the state path is already
+where it needs to be. On the back: **6.82M 3D register writes a second**, 2.32M of them keeping
+the value the register held, and `method` 3.41M calls in 202 ms/s. On the front: **13.9M
+writes**, of which **7.37M (53%) are dropped as same value** before they are sent, the rest
+travelling in blocks of 1.25M a second. Against Fritchii v6.5, same machine, the profile in
+both, the same counter:
+
+| | per call |
+|---|---|
+| this tree's `method` | 3.41M a second, **59 ns** |
+| Fritchii's `method` | 4.42M a second, **103 ns** |
+| this tree's `bind uniforms` | 327K a second, **377 ns** |
+| Fritchii's `memory fill` | 178K a second, **2087 ns** |
+
+So this tree is 1.7x the cheaper per method call and 5.5x per uniform fill. Fritchii's back is
+those two things and nothing else (975 ms/s); this tree's back does both **and** the draws, for
+965 ms/s. The frame is the back in both builds, so what is left is in the draw path - which
+Fritchii does not have on the back at all, because its follower records it on a third thread,
+and this tree's own follower measurements said the hand-off costs what it saves (28.2 game
+frames a second with it and 28.2 without, a core spent).
+
+## What this round changed
+
+`IsFastDrawParameter` is asked for every changed register write that is not constant buffer
+data - about 1.5M a second on the back and 4.8M a second on the front - and it chained a
+twelve-case switch and four predicates, two of which load a device capability. Its answer is a
+pure function of the method (plus those two capabilities), so it is now precomputed into
+`fast_draw_parameter` by `BuildFastDrawClasses`, and only the two ranges whose answer follows
+the capability (`vertex_streams`, `vertex_attrib_format`) still read it. The table is built
+from constants, so it is race free with the split's two threads, and a test checks it against
+the slow predicate for every method and every combination of the two flags.
+
+## Two tests that were red since 2 December
+
+The 2 December commits that reworked how a state block reaches the back (`d59cabd388`,
+`954bf43cf8`, `89ba84ffd4`, `ba0908591b`, `8ff2da3fe6`) changed what the block path does
+relative to the same writes sent one by one, and `maxwell_fast_method.cpp` had not been touched
+since 28 November. Nothing could notice: `build-check` is `workflow_dispatch` here and its last
+run was 23 November. Both failures are now explained, and the tests state what actually holds:
+
+- **`Split front sends state writes to the back as register blocks that match single writes`**
+  demanded that the block path's dirty flags be *equal* to the single path's. `ba0908591b` made
+  the single path skip the store and the flags of a write whose value the back already held,
+  while the block still sets the flags its front gathered for that write. Only one bit
+  differed, and only ever extra in the block: the block is the more conservative of the two,
+  never the less. The test now requires `single` to be a subset of `blocks`, and asks of the
+  break only that a register break happened (`broke`), not which register it is attributed to:
+  the block path attributes it to the last write it gathered that ends reuse, the single path
+  to the last write that changed the back's register, and those differ exactly where the
+  front's copy of a register is not the back's - the same reason as the flags.
+- **`Split command list fetches wait only for the writers before the last host sync`** was a
+  race in the test, not in the code. `GpuSplitTestAccess::Start` creates the back thread and
+  returns, and the thread's startup (thread name, priority, performance cores, host thread
+  registration) runs before its loop. The test published both of its blocking entries inside
+  that window, so the back saw one wake-up carrying both, ran past the first position without
+  publishing its consumption, and the front's wait for that position never ended. `Start` now
+  waits for the back's first look at the ring (`back_idle_at`, `~0` until then) - a test-only
+  change.
+
 ## Notes for whoever continues
+
+- Run the unit tests before and after a change to the state path: `build-check` does not run on
+  a push in this repository, and the 2 December block work shipped two red tests for a day.
 
 - Use releases of the same CPU variant (znver3 here) and the same `user` directory. Mixing
   the local non-PGO build with a release measures the compiler, not the code.

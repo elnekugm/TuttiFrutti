@@ -64,6 +64,16 @@ struct GpuSplitTestAccess {
         ++split.starts;
         split.active = true;
         split.back_thread = std::jthread([&split](std::stop_token stop) { split.BackLoop(stop); });
+        // Tests publish as soon as this returns, and the back thread's startup (thread name,
+        // priority, performance cores, host thread registration) runs before its loop. A back that
+        // reaches the loop after everything a test sent sees one wake-up with it all, so what a
+        // test publishes between two sends is not taken between them: wait for its first look at
+        // the ring (back_idle_at is ~0 until then).
+        const auto loop_deadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};
+        while (split.back_idle_at.load(std::memory_order_relaxed) == ~u64{0}) {
+            REQUIRE(std::chrono::steady_clock::now() < loop_deadline);
+            std::this_thread::yield();
+        }
     }
 
     static u64 Published(const GpuSplit& split) {
@@ -444,6 +454,27 @@ TEST_CASE("Maxwell3D fast method dispatch matches CallMethod on random method st
             f.Compare();
         }
     }
+}
+
+TEST_CASE("Maxwell3D precomputed fast draw parameters match the slow predicate",
+          "[video_core][maxwell_fast_method]") {
+    Fixture f;
+    namespace FastDraw = VideoCommon::Nx2FastDraw;
+    const bool input = FastDraw::g_dynamic_vertex_input.load();
+    const bool streams = FastDraw::g_dynamic_vertex_streams.load();
+    for (const bool dynamic_input : {false, true}) {
+        for (const bool dynamic_streams : {false, true}) {
+            FastDraw::g_dynamic_vertex_input.store(dynamic_input);
+            FastDraw::g_dynamic_vertex_streams.store(dynamic_streams);
+            for (u32 method = 0; method < Maxwell3D::Regs::NUM_REGS; ++method) {
+                CAPTURE(method, dynamic_input, dynamic_streams);
+                REQUIRE(f.fast.IsFastDrawParameter(method) ==
+                        f.fast.IsFastDrawParameterSlow(method));
+            }
+        }
+    }
+    FastDraw::g_dynamic_vertex_input.store(input);
+    FastDraw::g_dynamic_vertex_streams.store(streams);
 }
 
 TEST_CASE("Maxwell3D fast method dispatch issues deferred instanced draws as CallMethod does",
@@ -2590,9 +2621,20 @@ TEST_CASE("Split front sends state writes to the back as register blocks that ma
         const RunResult single = run(1, steps);
         REQUIRE(blocks.regs == single.regs);
         REQUIRE(blocks.shadow == single.shadow);
-        REQUIRE(blocks.dirty == single.dirty);
+        // The block path sets the flags its front gathered for every write the block carries, so it
+        // may set more than the single path: since ba0908591b a write whose value the back already
+        // held stores nothing and sets no flags, while the block still sets the flags it gathered
+        // for it. Never fewer: a flag the single path sets comes from a write that changed the
+        // back's register, and the block carries that write and its flags.
+        REQUIRE((blocks.dirty & single.dirty) == single.dirty);
         REQUIRE(blocks.broke == single.broke);
-        REQUIRE(blocks.last_break == single.last_break);
+        // last_break names the register of the last break. The two paths attribute it differently:
+        // the block path breaks once for the last gathered write that ends reuse, which is its
+        // front's view, while the single path breaks for the last write that changed the back's
+        // register (ba0908591b skips a write whose value the back already held). They diverge
+        // exactly where the front's copy of a register is not the back's. What has to agree is
+        // that a register break happened at all, which broke above checks.
+        REQUIRE((blocks.last_break & 0xff) == (single.last_break & 0xff));
         const auto& a = f.fast.draw_manager.draw_state;
         const auto& b = f.slow.draw_manager.draw_state;
         REQUIRE(a.draw_mode == b.draw_mode);

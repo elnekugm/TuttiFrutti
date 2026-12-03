@@ -3340,8 +3340,23 @@ public:
 
     /// Fast draw (nx2_fast_draw.h): registers that only parameterize the next draw, the next
     /// constant buffer bind or the buffers a delta draw binds again, or that ProcessMethodCall
-    /// handles, so writing them doesn't end draw reuse.
-    bool IsFastDrawParameter(u32 method) const;
+    /// handles, so writing them doesn't end draw reuse. The answer is precomputed into
+    /// fast_draw_parameter (BuildFastDrawClasses): every changed register write asks it, and the
+    /// slow form chains a twelve-case switch and four predicates. Only the two ranges whose
+    /// answer follows the device's dynamic vertex state stay a load.
+    bool IsFastDrawParameter(u32 method) const {
+        const u8 answer = fast_draw_parameter[method];
+        if (answer == FastDrawParamDynamicStreams) {
+            return VideoCommon::Nx2FastDraw::g_dynamic_vertex_streams.load(std::memory_order_relaxed);
+        }
+        if (answer == FastDrawParamDynamicFormats) {
+            return VideoCommon::Nx2FastDraw::g_dynamic_vertex_input.load(std::memory_order_relaxed);
+        }
+        return answer != FastDrawParamNever;
+    }
+    /// IsFastDrawParameter's union without the table: what BuildFastDrawClasses classifies, and
+    /// what its test compares the table against.
+    bool IsFastDrawParameterSlow(u32 method) const;
     /// Methods fast draw records as light changes (constant buffer data and binds).
     static bool IsFastDrawDeltaMethod(u32 method);
     /// A vertex stream's address, size or limit (not its stride or enable).
@@ -3440,6 +3455,20 @@ private:
         FastDrawNeutral = 4,
     };
     std::array<u8, Regs::NUM_REGS> fast_draw_class{};
+    /// IsFastDrawParameter's answer per method (BuildFastDrawClasses): never a parameter, always
+    /// one, or one of the two ranges whose answer follows the device's dynamic vertex state, so
+    /// only those ask it.
+    enum FastDrawParameterClass : u8 {
+        FastDrawParamNever,
+        FastDrawParamAlways,
+        FastDrawParamDynamicStreams, ///< vertex_streams, a word that is not the address
+        FastDrawParamDynamicFormats, ///< vertex_attrib_format, with dynamic vertex input
+    };
+    std::array<u8, Regs::NUM_REGS> fast_draw_parameter{};
+    /// The class of `method` in IsFastDrawParameterSlow's union. Ranges instead of the two
+    /// predicates that read a device capability, which cannot be precomputed from the flags the
+    /// pipeline cache stores after this engine is built.
+    u8 FastDrawParameterClassOf(u32 method) const;
     void BuildFastDrawClasses();
 
     void ConsumeSinkImpl(Core::System& system) override;

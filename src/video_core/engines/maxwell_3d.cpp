@@ -354,7 +354,7 @@ void Maxwell3D::ConsumeSinkImpl(Core::System& system) {
     method_sink.clear();
 }
 
-bool Maxwell3D::IsFastDrawParameter(u32 method) const {
+bool Maxwell3D::IsFastDrawParameterSlow(u32 method) const {
     switch (method) {
     case MAXWELL3D_REG_INDEX(const_buffer.size):
     case MAXWELL3D_REG_INDEX(const_buffer.address_high):
@@ -378,6 +378,64 @@ bool Maxwell3D::IsFastDrawParameter(u32 method) const {
     }
 }
 
+u8 Maxwell3D::FastDrawParameterClassOf(u32 method) const {
+    switch (method) {
+    case MAXWELL3D_REG_INDEX(const_buffer.size):
+    case MAXWELL3D_REG_INDEX(const_buffer.address_high):
+    case MAXWELL3D_REG_INDEX(const_buffer.address_low):
+    case MAXWELL3D_REG_INDEX(const_buffer.offset):
+    case MAXWELL3D_REG_INDEX(global_base_vertex_index):
+    case MAXWELL3D_REG_INDEX(global_base_instance_index):
+    case MAXWELL3D_REG_INDEX(vertex_id_base):
+    case MAXWELL3D_REG_INDEX(index_buffer.start_addr_high):
+    case MAXWELL3D_REG_INDEX(index_buffer.start_addr_low):
+    case MAXWELL3D_REG_INDEX(index_buffer.limit_addr_high):
+    case MAXWELL3D_REG_INDEX(index_buffer.limit_addr_low):
+    case MAXWELL3D_REG_INDEX(index_buffer.format):
+        return FastDrawParamAlways;
+    default:
+        break;
+    }
+    if ((fast_draw_class[method] & (FastDrawDelta | FastDrawInstanceLoop | FastDrawNeutral)) != 0) {
+        return FastDrawParamAlways;
+    }
+    // IsFastDrawVertexBuffer's ranges: a stream's address, or any size or limit, is a parameter
+    // whatever the device supports; its stride, enable and frequency only with dynamic streams.
+    constexpr u32 streams = MAXWELL3D_REG_INDEX(vertex_streams);
+    constexpr u32 stream_words = sizeof(Regs::VertexStream) / sizeof(u32);
+    if (method >= streams && method < streams + Regs::NumVertexArrays * stream_words) {
+        const u32 word = (method - streams) % stream_words;
+        return word == 1 || word == 2 ? FastDrawParamAlways : FastDrawParamDynamicStreams;
+    }
+    constexpr u32 sizes = 0x600 / sizeof(u32);
+    constexpr u32 limits = MAXWELL3D_REG_INDEX(vertex_stream_limits);
+    constexpr u32 limit_words = sizeof(Regs::VertexStreamLimit) / sizeof(u32);
+    if ((method >= sizes && method < sizes + Regs::NumVertexArrays * 2) ||
+        (method >= limits && method < limits + Regs::NumVertexArrays * limit_words)) {
+        return FastDrawParamAlways;
+    }
+    // IsFastDrawVertexFormat's range, with dynamic vertex input.
+    constexpr u32 formats = MAXWELL3D_REG_INDEX(vertex_attrib_format);
+    if (method >= formats && method < formats + Regs::NumVertexAttributes) {
+        return FastDrawParamDynamicFormats;
+    }
+    // IsFastDrawReportOperand: SET_MME_MEM_ADDRESS_A/B and the data RAM address, which only a
+    // macro's memory reads take, and the three the report_semaphore.query method reads.
+    constexpr u32 MmeMemAddressA = 0x154;
+    constexpr u32 MmeDataRamAddress = 0x156;
+    if (method >= MmeMemAddressA && method <= MmeDataRamAddress) {
+        return FastDrawParamAlways;
+    }
+    switch (method) {
+    case MAXWELL3D_REG_INDEX(report_semaphore.address_high):
+    case MAXWELL3D_REG_INDEX(report_semaphore.address_low):
+    case MAXWELL3D_REG_INDEX(report_semaphore.payload):
+        return FastDrawParamAlways;
+    default:
+        return FastDrawParamNever;
+    }
+}
+
 void Maxwell3D::BuildFastDrawClasses() {
     for (u32 method = 0; method < Regs::NUM_REGS; ++method) {
         u8 bits{};
@@ -385,6 +443,7 @@ void Maxwell3D::BuildFastDrawClasses() {
         bits |= DrawManager::IsInstanceLoopMethod(method) ? FastDrawInstanceLoop : 0;
         bits |= IsFastDrawNeutralMethod(method) ? FastDrawNeutral : 0;
         fast_draw_class[method] = bits;
+        fast_draw_parameter[method] = FastDrawParameterClassOf(method);
     }
 }
 
