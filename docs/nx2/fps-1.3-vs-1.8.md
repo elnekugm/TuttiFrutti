@@ -405,7 +405,12 @@ register write and touches a thread-local counter array twice for it, so the zon
 most events - `method`, `bind uniforms`, `bind stage buffers`, `push descriptors` - carry most
 of that, and the back's `method` zone reads 59 ns a call where the shipped path, with
 `g_enabled` false, pays one predictable branch instead. Read the profile's zones as a share of
-the back, not as the cost of what ships.
+the back, not as the cost of what ships. A zone's name is worth checking against its scope, too:
+two of the three `read handles` scopes measured something else. On the split's back the name
+wrapped the storage buffer bind loop, and the real `ReadHandles` call - which evaluates each
+texture's handle program and resolves its sampler - was in no zone at all, so its cost landed in
+whatever zone `ConfigureBack` ran in. `read handles` is that call now, and the bind loops have
+their own zone (`storage binds`).
 
 The counters are honest even where the times are not, and they say the state path is already
 where it needs to be. On the back: **6.82M 3D register writes a second**, 2.32M of them keeping
