@@ -257,6 +257,40 @@ whether the change applies. What is left is thin: most upstream fixes sit inside
 this tree does not have at all, which is the argument for converging with upstream rather than
 continuing to patch this fork's own follower.
 
+### The follower costs a core for no frames, measured on one build
+
+Same build, same session, same scene, alternating with the follower off (the settings switch
+`render_thread`, which is off by default in this tree as it is upstream):
+
+| | follower on | follower off |
+|---|---|---|
+| game frames, stable windows | 28.2 | 28.2 |
+| GPURender CPU | 946 ms/s | no such thread |
+| the back's `method` | 427.8 ms/s | 208.7 ms/s |
+
+So the render follower buys nothing here and costs a whole core; on top of that its view
+bookkeeping makes the back's method zone 23% heavier (the 219 ms/s between 427.8 and 208.7,
+`NoteWrite` per register write). Everything this document records about making the follower
+cheaper - the lock, the handle reads, the uniform keeps - is tuning a path that does not pay.
+Upstream reached the same place from the other side: the follower is opt-in there (#2350,
+#2425) after eight commits of work on it, and its build measured 34.5 game frames a second in
+the same scene where this one measured 29.5.
+
+### What the comparison against upstream can and cannot say
+
+`build-457`'s build measured 34.5 game frames a second against this tree's 29.5 in the same
+scene, in one session. It cannot be attributed zone by zone: that run processed 12% more draws
+and 13% more register writes per frame, so the two runs were not in the same state, and per
+draw the two backs are within 4% of each other (7.40 against 7.12 microseconds). Two claims
+made while comparing them and then withdrawn, for whoever repeats this:
+
+- the method zone is not cheaper there: with the follower off, this tree's is 208.7 ms/s
+  against 238.5, and per write they are about 39 and 44 ns. Their per entry figure is lower
+  only because they route one ring entry per write where this tree gathers state blocks.
+- the per-draw cost is not 32% higher: that came from summing zone subsets that are not
+  comparable between the builds (their `bind stage buffers` holds what is `bind uniforms` plus
+  `bind storage` here, and this tree's `update buffers` has sub-zones theirs folds in).
+
 ## It is cost per call, not more calls
 
 1.6 against 1.7, calls per draw and cost per call:
