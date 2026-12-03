@@ -2284,7 +2284,14 @@ bool RasterizerVulkan::TryUnlendDraw(bool is_indexed, u32 instance_count) {
     }
     // The packet copies the engine's registers and nothing the buffer cache holds, so it is packed
     // outside the lock: GPURender only waits for the slow part, the buffer half just above.
-    draw.view = maxwell3d->render_view_writes->Pack(*maxwell3d, true);
+    {
+        const Profile::Scope scope{Profile::Zone::ViewPack};
+        draw.view = maxwell3d->render_view_writes->Pack(*maxwell3d, true);
+    }
+    Profile::Add(Profile::Counter::ViewPackWords, draw.view.words.size());
+    if (!draw.view.seed.empty()) {
+        Profile::Add(Profile::Counter::ViewPackSeeds, 1);
+    }
     if (fast_delta) {
         maxwell3d->render_view_writes->KeyWordsSeen();
         unlent_lookup = {maxwell3d, pipeline_cache.GraphicsLookups(), draw_state.topology};
