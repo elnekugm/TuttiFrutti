@@ -488,15 +488,15 @@ One profile after the `read handles` scope was fixed (Ocarina, back thread, 956 
 
 Two things stand out. `draw` is the largest per-draw item at 887 ns of *exclusive* time - the
 command recording itself, with the configure, uniform and descriptor zones already taken out of
-it. And `read handles`, 919 ns a call, runs on **53 300 of 122 700 draws a second**: the other
-57% take `ConfigureDelta`, which keeps a memo of the handle words it read, and the split's back
-path (`ConfigureBack` -> `ReadHandles`) has no such memo. So the full path pays an interpreter
-or a guest read per texture that the delta path does not.
+it. And `read handles`, 919 ns a call, runs on **53 300 of 122 700 draws a second**. Those are
+the draws that take the full path (`ConfigureBack` -> `ReadHandles` -> `ConfigureRender`); the
+other 57% are reusable draws, and `ConfigureDelta` resolves no handle and no image view at all.
+So the full path pays an interpreter or a guest read per texture that the delta path does not.
 
 That is the structural lever left, not a per-call one: the per-draw items are a dozen pieces of
 100-1000 ns work with no dominator, and shaving each is worth a percent at best. What would
-move the frame is more draws taking the delta path, which is the fast draw machinery
-(`TakeReusableDraw`) and its own subject.
+move the frame is more of those 122 700 draws a second being reusable, which is the fast draw
+machinery (`TakeReusableDraw`) and its own subject.
 
 ## Notes for whoever continues
 
