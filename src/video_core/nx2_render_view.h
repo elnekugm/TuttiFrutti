@@ -158,9 +158,12 @@ public:
 
     void Note(u32 index) noexcept {
         if (index < NumRegs) {
-            const u64 bit = u64{1} << (index % 64);
-            dirty[index / 64] |= WatchMask[index / 64] & bit;
-            key_dirty |= KeyMask[index / 64] & bit;
+            const u32 word = index / 64;
+            dirty[word] |= u64{1} << (index % 64);
+            // Which words of `dirty` are not empty: Pack walks these and not the 512 that hold
+            // the register space, almost all of them empty at a draw.
+            dirty_words |= u64{1} << word;
+            key_dirty |= KeyMask[word] & (u64{1} << (index % 64));
         }
     }
     void NoteBind(size_t stage, u32 slot) noexcept;
@@ -187,6 +190,8 @@ public:
 private:
     std::unique_ptr<Maxwell3D> view;
     std::array<u64, NumRegs / 64> dirty{};
+    /// One bit per word of `dirty`: the words Pack has to walk (NumRegs / 64 is 512, a u64).
+    u64 dirty_words{};
     u64 key_dirty{}; ///< KeyMask words noted since the last Pack (any bits)
     std::array<u64, 2> binds{};
     Flags after;

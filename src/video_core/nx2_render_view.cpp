@@ -250,6 +250,7 @@ Packet Writes::Pack(Maxwell3D& engine, bool events) {
         key_words_written = true;
         key_dirty = 0;
         dirty = {};
+        dirty_words = 0;
         binds = {};
         consumed.reset();
         after = now;
@@ -265,8 +266,12 @@ Packet Writes::Pack(Maxwell3D& engine, bool events) {
     }
     key_words_written |= key_dirty != 0;
     key_dirty = 0;
-    for (u32 word = 0; word < dirty.size(); ++word) {
-        for (u64 bits = std::exchange(dirty[word], 0); bits != 0; bits &= bits - 1) {
+    for (u64 words = std::exchange(dirty_words, 0); words != 0; words &= words - 1) {
+        const u32 word = static_cast<u32>(std::countr_zero(words));
+        // The watch mask applied here rather than in Note: it costs one read per word Pack walks
+        // instead of one per register write.
+        const u64 noted = std::exchange(dirty[word], 0) & WatchMask[word];
+        for (u64 bits = noted; bits != 0; bits &= bits - 1) {
             const u32 index = word * 64 + static_cast<u32>(std::countr_zero(bits));
             packet.words.push_back({index, reg_array[index]});
         }
