@@ -291,6 +291,39 @@ made while comparing them and then withdrawn, for whoever repeats this:
   comparable between the builds (their `bind stage buffers` holds what is `bind uniforms` plus
   `bind storage` here, and this tree's `update buffers` has sub-zones theirs folds in).
 
+### The fork that ships a working render thread, measured with the profile matched
+
+Fritchii is the fork this tree ports from, and the one whose GPU render thread is on by
+default. Its v6.5 was compared against this tree on one machine (Ryzen 9 5900X, RTX 5060,
+16 GiB), same session, alternating, same spot, both builds Release with a PGO profile:
+
+| | game frames | back work a frame | the frame itself |
+|---|---|---|---|
+| this tree, profile matched (two runs) | 39.9, 39.6 | 23.47, 23.30 ms | 25.08, 25.24 ms |
+| Fritchii v6.5 (two runs) | 41.4, 39.9 | 22.15, 23.36 ms | 24.16, 25.04 ms |
+
+They are the same build. The 24% Fritchii showed earlier was this tree running with **no
+profile at all**: its advantage is the profile, not its render thread, and Fritchii's own
+thread does not shorten the frame either - its back does the same 22-23 ms a frame that this
+tree's back does while doing everything itself.
+
+So there is nothing to port here. Everything read into that subsystem - `one_follower.cpp`'s
+2925 lines, the 691-line view, the posted lends - is machinery for a split that does not pay on
+this title or this machine, which is what this tree's own follower measurements said from the
+other side: 28.2 game frames a second with it and 28.2 without, and a core spent.
+
+What the round did leave, besides that answer:
+
+- **the profile retrain** (`8666bbcdda`): the back's work went from about 34 ms a frame
+  (yesterday's build, no profile and no `-march`) to **23.4 ms**, the biggest single change of
+  the two days, and it says the shipped profile was worth more than the 7.5% this document
+  recorded for the last retrain. Part of it is the newer profile and part the `-march=v3` the
+  release passes and these local builds did not.
+- two ports of upstream's own fixes (`#2886` the uniform copy, `#2883` the constant buffer
+  dispatch), together about 18 ms/s of the back.
+- the handle reads back on the back, which fixes flicker and misplaced textures at about
+  46 ms/s; and a correctness fix in the fast draw's relookup.
+
 ## It is cost per call, not more calls
 
 1.6 against 1.7, calls per draw and cost per call:
