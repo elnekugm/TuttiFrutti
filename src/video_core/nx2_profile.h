@@ -85,6 +85,7 @@ enum class Zone : u32 {
     SyncVertex,           ///< BindHostGeometryBuffers: each vertex buffer's sync, upload and bind
     IndexGeometry,        ///< BindHostGeometryBuffers: the index buffer's update and bind
     ViewPack,             ///< An unlent draw: packing what the view must forward (GpuSplit::Pack)
+    StorageBinds,         ///< A draw's storage buffers: unbind, resolve each descriptor, bind
     Count,
 };
 
@@ -101,7 +102,7 @@ inline constexpr std::array<const char*, static_cast<size_t>(Zone::Count)> zone_
     "present", "worker idle",
     "present wait", "queue submit", "compute storage", "compute images", "compute buffers",
     "compute downloads", "bind uniforms", "bind storage", "bind texture buffers",
-    "update stage buffers", "sync vertex", "index geometry", "view pack",
+    "update stage buffers", "sync vertex", "index geometry", "view pack", "storage binds",
 };
 
 static_assert(static_cast<size_t>(Zone::Count) <= StutterTrace::ZoneSlots);

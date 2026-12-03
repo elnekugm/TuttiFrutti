@@ -745,9 +745,12 @@ void GraphicsPipeline::ConfigureBack(bool is_indexed, BackHalf& half,
     // The handle values come from the constant buffers the draw binds: read on this side, from the
     // engine's own bindings (vulkan: a render view starts with none and only learns the binds the
     // guest makes after it exists).
-    ReadHandles(*maxwell3d, half.handles);
     {
         Profile::Scope scope{Profile::Zone::ReadHandles};
+        ReadHandles(*maxwell3d, half.handles);
+    }
+    {
+        Profile::Scope scope{Profile::Zone::StorageBinds};
         for (size_t stage = 0; stage < NUM_STAGES; ++stage) {
             if (!stages_present[stage]) {
                 continue;
@@ -1844,7 +1847,7 @@ bool GraphicsPipeline::ConfigureDelta(bool is_indexed, std::optional<PreparedBin
     // buffers: the buffers are resolved, synchronized and bound as it does.
     buffer_cache.SetUniformBuffersState(enabled_uniform_buffer_masks, &uniform_buffer_sizes);
     {
-        Profile::Scope scope{Profile::Zone::ReadHandles};
+        Profile::Scope scope{Profile::Zone::StorageBinds};
         for (size_t stage = 0; stage < NUM_STAGES; ++stage) {
             if (!configured_stages[stage]) {
                 continue;
