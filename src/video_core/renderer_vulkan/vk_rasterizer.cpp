@@ -671,18 +671,6 @@ GraphicsPipeline* RasterizerVulkan::TakeReusableDraw(bool is_indexed, bool is_in
             ++fast_draw_stats.break_methods[method];
         }
         const auto reason = static_cast<FastDraw::Reason>(last_break & 0xff);
-        // Upstream ends the chain here (build-457's TakeReusableDraw). The fork's relookup and
-        // retexture decide whether the draw can keep the previous configuration anyway, and
-        // reading the texture registers for that decision on every broken draw costs more than the
-        // pipeline lookups it saves: 415 ns a draw against 223 ns a lookup, for 26k lookups a
-        // second in Ocarina. EDEN_NX2_FASTDRAW_RETEXTURE=1 keeps the fork's behaviour.
-        static const bool retexture = [] {
-            const char* const value = std::getenv("EDEN_NX2_FASTDRAW_RETEXTURE");
-            return value != nullptr && value[0] != '0';
-        }();
-        if (!retexture) {
-            return full(FullDraw::StateChanged);
-        }
         const auto& regs = maxwell3d->regs;
         const bool relookup_break =
             FastDraw::RelookupDraws() &&
