@@ -227,6 +227,36 @@ So the move is reverted whatever it costs (about 46 ms/s of the back). Seeding t
 bindings does not help: the staleness is not in the view, which is seeded with every stage's
 bindings, but in the guest memory the handles are read from.
 
+### This fork is upstream's work, ported by hand, and upstream moved on
+
+TuttiFrutti's root commit is `TuttiFrutti base: Lichii build-316 + memfix`, a squashed import:
+its history shares no ancestor with upstream, so nothing can be merged, only ported. It already
+carries many upstream changes ported by hand - the code cites skolvolt, Damfortx, FilDev,
+Fritchii, #1161, #1703 and others - including the split itself and the state blocks
+(`#1585`, "send the split front's 3D state writes to the back as register blocks"), which a
+round of this work re-derived before anyone looked.
+
+Upstream's `nx2` is 546 commits past build-316 (its `build-457` tag and beyond), keeps the GPU
+render follower as an opt-in that is **off by default** (`#2425`), and its recent commits land
+in exactly the places this document had identified as what was left:
+
+| upstream | what it does | portable here |
+|---|---|---|
+| `4aa0ca5d9a` #2886 | stream changing uniforms without the extra CPU copy | **yes, ported** (caa3554daa) |
+| `4be1cfa52d` #2883 | specialize the dirty dispatch for batched constant uploads | **yes, ported** (8ff2da3fe6) |
+| `f266682b3b` #2664 | keep fast draw from losing a write that ends across a resolve | no: it fixes `EndMemoryChange`, which this tree does not have |
+| `d86174a243` #2612 | keep fast draws across report semaphore methods | |
+| `e981517dfc` #2797 | one barrier pair per batch of command list page copies | |
+| `c509b5841f` #2576 | check the stream buffer's first region before wrapping onto it | |
+| `9829a1aac5` #2667 | give the GPU back thread a physical core of its own (Linux, four cores) | |
+
+So the way to find work is not to guess: `git diff --name-only build-316 zortos/nx2` against
+`git diff --name-only build-316 HEAD` names the files upstream changed and this fork did not,
+and a cherry-pick from `zortos/nx2` (unrelated history, same content) tells in one command
+whether the change applies. What is left is thin: most upstream fixes sit inside mechanisms
+this tree does not have at all, which is the argument for converging with upstream rather than
+continuing to patch this fork's own follower.
+
 ## It is cost per call, not more calls
 
 1.6 against 1.7, calls per draw and cost per call:
