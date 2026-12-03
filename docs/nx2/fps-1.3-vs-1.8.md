@@ -471,6 +471,33 @@ run was 23 November. Both failures are now explained, and the tests state what a
   waits for the back's first look at the ring (`back_idle_at`, `~0` until then) - a test-only
   change.
 
+## The draw path, measured with the zones telling the truth
+
+One profile after the `read handles` scope was fixed (Ocarina, back thread, 956 ms/s busy):
+
+| zone | ms/s | a draw |
+|---|---|---|
+| `method` | 210.2 | 77 ns a call, 2.72M calls |
+| `draw` | 108.9 | **887 ns**, every draw |
+| `bind uniforms` | 106.7 | 424 ns, twice a draw |
+| `other` | 74.2 | - |
+| `read handles` | 49.0 | **919 ns**, but on 43% of draws |
+| `configure` | 38.9 | 317 ns |
+| `fill image views` | 26.9 | 832 ns, a quarter of the draws |
+| `render targets`, `dynamic state`, `update buffers`, `bind storage`, `push descriptors` | 21-25 each | 90-236 ns |
+
+Two things stand out. `draw` is the largest per-draw item at 887 ns of *exclusive* time - the
+command recording itself, with the configure, uniform and descriptor zones already taken out of
+it. And `read handles`, 919 ns a call, runs on **53 300 of 122 700 draws a second**: the other
+57% take `ConfigureDelta`, which keeps a memo of the handle words it read, and the split's back
+path (`ConfigureBack` -> `ReadHandles`) has no such memo. So the full path pays an interpreter
+or a guest read per texture that the delta path does not.
+
+That is the structural lever left, not a per-call one: the per-draw items are a dozen pieces of
+100-1000 ns work with no dominator, and shaving each is worth a percent at best. What would
+move the frame is more draws taking the delta path, which is the fast draw machinery
+(`TakeReusableDraw`) and its own subject.
+
 ## Notes for whoever continues
 
 - Run the unit tests before and after a change to the state path: `build-check` does not run on
