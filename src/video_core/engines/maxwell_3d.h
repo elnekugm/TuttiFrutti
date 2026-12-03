@@ -3395,9 +3395,19 @@ private:
             (fast_draw_class[method] & FastDrawInstanceLoop) == 0) {
             draw_manager.DrawDeferred(*this, true);
         }
+        // A register written with the value it holds changes nothing: no store, no dirty flags
+        // (which would only make the next draw re-check state it last resolved), no fast draw
+        // break. What calls this still runs: ProcessMethodCall's handler, which is where the
+        // method's effects are, and the view is still told the word, which it may not have seen.
+        // EDEN_NX2_SKIP_SAME=0 keeps the store and its flags.
+        if (SkipSameValueWrites() && regs.reg_array[method] == argument) {
+            if (render_view_writes) [[unlikely]] {
+                VideoCommon::Nx2RenderView::NoteWrite(*render_view_writes, method);
+            }
+            return;
+        }
         // A changed register that doesn't only parameterize the next draw ends fast draw reuse.
-        if (VideoCommon::Nx2FastDraw::Enabled() && regs.reg_array[method] != argument &&
-            !IsFastDrawParameter(method)) {
+        if (VideoCommon::Nx2FastDraw::Enabled() && !IsFastDrawParameter(method)) {
             VideoCommon::Nx2FastDraw::Break(VideoCommon::Nx2FastDraw::Reason::Register, method);
         }
         regs.reg_array[method] = argument;
