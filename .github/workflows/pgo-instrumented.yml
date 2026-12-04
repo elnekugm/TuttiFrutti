@@ -94,15 +94,22 @@ jobs:
           cmake --build build/train --target lichii --parallel
 
       # Fail before uploading if the binary is not instrumented: it would write no counters and
-      # the training run would be wasted.
+      # the training run would be wasted. A COFF executable keeps no symbol names, so the runtime's
+      # __llvm_profile symbols are NOT a usable marker: a binary that writes counters does not
+      # contain them (checked locally). What survives is the runtime's compiled-in default file
+      # name, which carries the -fprofile-generate directory as data.
       - name: Verify the binary is instrumented
         shell: bash
         run: |
           set -euo pipefail
           grep -F -- '-fprofile-generate' build/train/build.ninja > /dev/null
-          grep -a -q '__llvm_profile' build/train/bin/TuttiFrutti.exe \
-            || { echo "::error::the binary holds no profile runtime"; exit 1; }
           ls -la build/train/bin/TuttiFrutti.exe
+          echo "runtime markers in the binary:"
+          for marker in pgo-counters 'default_%m' profraw; do
+            printf '  %-14s %s\n' "$marker" "$(grep -a -c -- "$marker" build/train/bin/TuttiFrutti.exe || true)"
+          done
+          grep -a -q -- 'pgo-counters' build/train/bin/TuttiFrutti.exe \
+            || { echo "::error::the binary holds no profile runtime"; exit 1; }
 
       - name: Upload the instrumented build
         uses: actions/upload-artifact@v7
