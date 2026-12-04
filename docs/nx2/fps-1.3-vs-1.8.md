@@ -350,6 +350,17 @@ about 1.4% of noise.
 | candidate | how | result |
 |---|---|---|
 | `ProcessMethodCall` table (`0870a89b00`) | ran with and without it | 45.06 → 44.81 ns per method, noise. The table is 3.5 KiB (`NUM_REGS = 0xE00`), not the 64 KiB its `static` suggested, and its guard check is not measurable. |
+| Packing the fast draw class and parameter of a method into one byte (`200ae279b0`) | alternating, same spot, four runs with marker-stamped launchers and a watcher keeping each | `method` 74.4 ns a write against 75.75, 4.01 us a draw against 4.20 - no direction, and the window spread (71.9 to 77.0) is wider than the difference. |
+| Interleaving the two dirty flag classes so both of a method's entries share a cache line (`56e025b0a4`) | the same, six runs | `all` 4.265 us a draw with the two tables 3.5 KiB apart against 4.255 and 4.285 with them interleaved, and `method`'s two runs bracket the one without it (76.97 and 80.27 against 77.30). With 125 000 draws a second the draw preparation resolves about 2.5 ms/s of the back, so the change is below 0.3% of a frame. |
+
+The last two were worth doing for the answer they gave. A register write touches 24.5 KiB of
+pseudo-random indices (14 KiB of registers, 7 KiB of flag classes, 3.5 KiB of classes) against a
+32 KiB L1, which read as the write path falling to L2 or L3: `method`'s 210 ms/s over its 2.8M
+entries a second is 77 ns an entry and about 155 cycles a register write once the sink flush each
+entry does is counted, where ten L1 hits are 40. **It is not memory.** Both reductions in that
+footprint measured nothing, so those accesses were hits and free: the cost of the write path is
+instructions and branches, which is the compiler's job, and PGO is the lever that has already
+shown it (34 to 23.4 ms a frame on the same source).
 | Handle and constant-buffer tables | `EDEN_NX2_HANDLE_TABLES=0 EDEN_NX2_CBUF_TABLES=0` | CPU per frame 16.60 → 16.50; `bind stage buffers` 1.94 → 1.93. |
 | `#2262` declared sizes of native NVN descriptors | `EDEN_NX2_NVN_DECLARED_SIZES=0` | 16.50 → 16.42; `bind` 1.93 → 1.91. |
 | `#2539` `BufferArena::SideScope` in the configure path | read the code | two relaxed atomic loads per call. |
