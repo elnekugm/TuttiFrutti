@@ -228,8 +228,8 @@ struct Fixture {
             VideoCommon::Dirty::SetupDirtyFlags(engine->dirty.tables);
             // Give every register a flag so that a missed or extra write shows.
             for (u32 method = 0; method < Maxwell3D::Regs::NUM_REGS; ++method) {
-                if (engine->dirty.tables[1][method] == 0) {
-                    engine->dirty.tables[1][method] =
+                if (engine->dirty.tables[method][1] == 0) {
+                    engine->dirty.tables[method][1] =
                         static_cast<u8>(VideoCommon::Dirty::LastCommonEntry + method % 61);
                 }
             }
@@ -2517,8 +2517,8 @@ TEST_CASE("Split front sends state writes to the back as register blocks that ma
             return ((Access::Word(split, start + 1 + flag / 64) >> (flag % 64)) & 1) != 0;
         };
         for (const u32 method : {first, second}) {
-            CHECK(flag_set(engine.dirty.tables[0][method]));
-            CHECK(flag_set(engine.dirty.tables[1][method]));
+            CHECK(flag_set(engine.dirty.tables[method][0]));
+            CHECK(flag_set(engine.dirty.tables[method][1]));
         }
     }
 

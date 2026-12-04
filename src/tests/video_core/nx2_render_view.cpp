@@ -98,8 +98,8 @@ struct ViewFixture {
         View::ResetForTest();
         rasterizer.engine = &maxwell3d;
         maxwell3d.BindRasterizer(&rasterizer);
-        maxwell3d.dirty.tables[0][ViewportScaleX] = ViewportFlag;
-        maxwell3d.dirty.tables[0][ScissorEnable] = ScissorFlag;
+        maxwell3d.dirty.tables[ViewportScaleX][0] = ViewportFlag;
+        maxwell3d.dirty.tables[ScissorEnable][0] = ScissorFlag;
         maxwell3d.dirty.flags.reset();
     }
     ~ViewFixture() {
