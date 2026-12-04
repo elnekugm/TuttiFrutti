@@ -1,0 +1,113 @@
+name: pgo-instrumented
+
+# Builds the Windows binary with -fprofile-generate and uploads its bin directory as an artifact,
+# so the PGO profile can be retrained on a machine that cannot run the instrumented build itself
+# (OpenSSL's bundled configure wants the GNU host tools - make, perl, a cc it recognises - that a
+# plain Windows box does not have; the runner image has them).
+#
+# There is no release job here and this workflow never publishes: it produces counters, not a
+# package. Run the artifact with LLVM_PROFILE_FILE set, play the scenes the profile should cover,
+# and exit normally - the counters are written at exit.
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_tag:
+        description: Build tag and version shown in the binary
+        type: string
+        default: pgo-train
+
+permissions:
+  contents: read
+
+jobs:
+  instrumented:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+
+      # clang-cl compiles against the MSVC headers, libraries and SDK that the previous step put
+      # on PATH; only the compiler, linker and archiver come from this LLVM. The same version the
+      # release jobs and the local builds use, so the counters merge with llvm-profdata anywhere.
+      - name: Install LLVM on Windows
+        shell: pwsh
+        run: ./tools/windows/install-llvm.ps1
+
+      - name: Install Qt on Windows
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          modules: qtcharts
+          cache: true
+
+      - name: Install Vulkan SDK on Windows
+        shell: pwsh
+        run: ./tools/windows/install-vulkan-sdk.ps1
+
+      # The same options the release job configures with, so the instrumented binary holds the
+      # code the release compiles, and only the profile flags differ.
+      - name: Configure instrumented
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p pgo-counters
+          flags="-DWIN32 -D_WINDOWS -DNOMINMAX -flto=thin"
+          flags+=" -fprofile-generate=$(cygpath -m "$PWD/pgo-counters") -fprofile-update=atomic"
+          flags+=" -Wno-error=profile-instr-out-of-date -Wno-error=profile-instr-unprofiled"
+          flags+=" -Wno-error=backend-plugin"
+          cmake -S . -B build/train -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF \
+            -DLICHII_TESTS=OFF \
+            -DLICHII_CMD=OFF \
+            -DLICHII_ROOM=OFF \
+            -DLICHII_ROOM_STANDALONE=OFF \
+            -DLICHII_FUZZERS=OFF \
+            -DENABLE_DEBUG_TOOLS=OFF \
+            -DLICHII_USE_BUNDLED_QT=OFF \
+            -DENABLE_QT_TRANSLATION=ON \
+            -DLICHII_USE_BUNDLED_SDL3=ON \
+            -DENABLE_UPDATE_CHECKER=ON \
+            -DLICHII_BUILD_TAG=${{ inputs.build_tag }} \
+            -DLICHII_BUILD_PLATFORM=windows-x86_64-pgo-train \
+            -DLICHII_BUILD_PRESET=v3 \
+            -DUSE_DISCORD_PRESENCE=OFF \
+            -DUSE_CCACHE=OFF \
+            "-DCMAKE_C_COMPILER=$LLVM_ROOT/bin/clang-cl.exe" \
+            "-DCMAKE_CXX_COMPILER=$LLVM_ROOT/bin/clang-cl.exe" \
+            "-DCMAKE_LINKER=$LLVM_ROOT/bin/lld-link.exe" \
+            "-DCMAKE_AR=$LLVM_ROOT/bin/llvm-lib.exe" \
+            "-DCMAKE_EXE_LINKER_FLAGS=/OPT:REF /OPT:ICF" \
+            "-DCMAKE_C_FLAGS=$flags" \
+            "-DCMAKE_CXX_FLAGS=-EHsc $flags"
+
+      - name: Build
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake --build build/train --target lichii --parallel
+
+      # Fail before uploading if the binary is not instrumented: it would write no counters and
+      # the training run would be wasted.
+      - name: Verify the binary is instrumented
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -F -- '-fprofile-generate' build/train/build.ninja > /dev/null
+          grep -a -q '__llvm_profile' build/train/bin/TuttiFrutti.exe \
+            || { echo "::error::the binary holds no profile runtime"; exit 1; }
+          ls -la build/train/bin/TuttiFrutti.exe
+
+      - name: Upload the instrumented build
+        uses: actions/upload-artifact@v7
+        with:
+          name: TuttiFrutti-pgotrain-${{ inputs.build_tag }}
+          path: build/train/bin
+          if-no-files-found: error
+          retention-days: 14
