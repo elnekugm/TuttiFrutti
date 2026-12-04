@@ -100,6 +100,8 @@ To retrain:
 3. Merge with that LLVM: `llvm-profdata merge -o lichii-windows.profdata <dir>/*.profraw`.
 4. Check that `llvm-profdata show --all-functions lichii-windows.profdata` lists names starting with `?`, then replace the file in the repository root.
 
+A local PGO build needs `-flto=thin` dropped when the machine's Visual Studio does not define the MSVC STL's vectorized algorithms. They are compiler intrinsics MSVC emits and clang-cl cannot, and no `.lib` in a BuildTools 14.44 install defines them, so a ThinLTO link stops there: `lld-link: error: undefined symbol: __std_rotate` (and `__std_minmax_element_2u`, `__std_replace_copy_1`, `__std_unique_4`, ...). The CI's Visual Studio does define them, so its packages keep ThinLTO. A profile is keyed by frontend function, so one trained on a build without LTO still applies to a ThinLTO build. Drop `-flto=thin` for both the instrumented and the `-fprofile-use` local builds; the link then succeeds.
+
 ## Release naming
 
 | Kind              | Tag                    | Release title                            | GitHub Release flag                |
