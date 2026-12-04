@@ -523,6 +523,23 @@ and a macro that writes a register the front did not predict ends reuse inside t
 the macro has run - which is where state the front did not send is first visible. `TickWork` is
 the precedent for the combination: neutral, with `Writes::Caches`.
 
+**That change on its own moved nothing**, and the profile said why. `deferred call` fell from
+32 705 a second to 17, and `delta` stayed at 70 600, because the defer's break was *masking* the
+break that decided the draw: the defer runs after the state block the front sends for the macro,
+so its break was the last one the draw saw, with the block's break underneath it.
+
+| break | before | after the defer's break is gone |
+|---|---|---|
+| `deferred call` | 32 705 | 17 |
+| `register` | 11 135 | **48 047**, of which `0x158` **36 827** |
+
+`0x158` is `MME_DMA_READ_FIFOED`: the channel a macro pulls the next words of its own call's
+parameters through, and Ocarina of Time writes it for every macro it runs. Nothing a draw
+resolves reads it - what those words become reaches the engine as the writes the macro then
+makes, and the block carries those with their own flags. It is a fast draw parameter now. Both
+changes were needed: with `0x158` still breaking, removing the call break only renamed the
+reason the draw went full.
+
 ## Notes for whoever continues
 
 - Run the unit tests before and after a change to the state path: `build-check` does not run on
