@@ -384,7 +384,7 @@ bool Maxwell3D::IsFastDrawParameterSlow(u32 method) const {
     }
 }
 
-u8 Maxwell3D::FastDrawParameterClassOf(u32 method) const {
+u8 Maxwell3D::FastDrawParameterClassOf(u32 method, u8 classes) const {
     switch (method) {
     case MAXWELL3D_REG_INDEX(const_buffer.size):
     case MAXWELL3D_REG_INDEX(const_buffer.address_high):
@@ -405,7 +405,7 @@ u8 Maxwell3D::FastDrawParameterClassOf(u32 method) const {
     default:
         break;
     }
-    if ((fast_draw_class[method] & (FastDrawDelta | FastDrawInstanceLoop | FastDrawNeutral)) != 0) {
+    if ((classes & (FastDrawDelta | FastDrawInstanceLoop | FastDrawNeutral)) != 0) {
         return FastDrawParamAlways;
     }
     // IsFastDrawVertexBuffer's ranges: a stream's address, or any size or limit, is a parameter
@@ -451,8 +451,8 @@ void Maxwell3D::BuildFastDrawClasses() {
         bits |= IsFastDrawDeltaMethod(method) ? FastDrawDelta : 0;
         bits |= DrawManager::IsInstanceLoopMethod(method) ? FastDrawInstanceLoop : 0;
         bits |= IsFastDrawNeutralMethod(method) ? FastDrawNeutral : 0;
-        fast_draw_class[method] = bits;
-        fast_draw_parameter[method] = FastDrawParameterClassOf(method);
+        fast_draw_class[method] =
+            static_cast<u8>(bits | (FastDrawParameterClassOf(method, bits) << FastDrawParameterShift));
     }
 }
 

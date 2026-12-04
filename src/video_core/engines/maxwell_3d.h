@@ -3340,12 +3340,13 @@ public:
 
     /// Fast draw (nx2_fast_draw.h): registers that only parameterize the next draw, the next
     /// constant buffer bind or the buffers a delta draw binds again, or that ProcessMethodCall
-    /// handles, so writing them doesn't end draw reuse. The answer is precomputed into
-    /// fast_draw_parameter (BuildFastDrawClasses): every changed register write asks it, and the
-    /// slow form chains a twelve-case switch and four predicates. Only the two ranges whose
+    /// handles, so writing them doesn't end draw reuse. The answer is precomputed into the upper
+    /// bits of fast_draw_class (BuildFastDrawClasses): every changed register write asks it, and
+    /// the slow form chains a twelve-case switch and four predicates. Only the two ranges whose
     /// answer follows the device's dynamic vertex state stay a load.
     bool IsFastDrawParameter(u32 method) const {
-        const u8 answer = fast_draw_parameter[method];
+        const u8 answer =
+            (fast_draw_class[method] & FastDrawParameterBits) >> FastDrawParameterShift;
         if (answer == FastDrawParamDynamicStreams) {
             return VideoCommon::Nx2FastDraw::g_dynamic_vertex_streams.load(std::memory_order_relaxed);
         }
@@ -3446,29 +3447,34 @@ private:
         }
     }
 
-    /// The fast-draw classes of each method (BuildFastDrawClasses): IsFastDrawParameter chains
-    /// six predicates and ProcessMethodCall and ProcessDirtyRegisters ask the same three of them
-    /// for every register write, each a switch.
+    /// The fast-draw classes of each method (BuildFastDrawClasses): IsFastDrawParameter and
+    /// ProcessDirtyRegisters ask the same three of them for every register write, each a switch.
+    /// The low three bits are the class; bits 3-4 hold IsFastDrawParameter's answer
+    /// (FastDrawParameterClass), so one load of the method's byte serves both and the write path
+    /// carries one side table fewer.
     enum FastDrawClass : u8 {
         FastDrawDelta = 1,
         FastDrawInstanceLoop = 2,
         FastDrawNeutral = 4,
+        FastDrawParameterShift = 3,
+        FastDrawParameterBits = 3u << FastDrawParameterShift,
     };
     std::array<u8, Regs::NUM_REGS> fast_draw_class{};
-    /// IsFastDrawParameter's answer per method (BuildFastDrawClasses): never a parameter, always
-    /// one, or one of the two ranges whose answer follows the device's dynamic vertex state, so
-    /// only those ask it.
+    /// What bits 3-4 of a method's fast_draw_class byte hold: never a parameter, always one, or
+    /// one of the two ranges whose answer follows the device's dynamic vertex state, so only
+    /// those ask it.
     enum FastDrawParameterClass : u8 {
-        FastDrawParamNever,
-        FastDrawParamAlways,
+        FastDrawParamNever = 0,
+        FastDrawParamAlways = 1,
         FastDrawParamDynamicStreams, ///< vertex_streams, a word that is not the address
         FastDrawParamDynamicFormats, ///< vertex_attrib_format, with dynamic vertex input
     };
-    std::array<u8, Regs::NUM_REGS> fast_draw_parameter{};
-    /// The class of `method` in IsFastDrawParameterSlow's union. Ranges instead of the two
-    /// predicates that read a device capability, which cannot be precomputed from the flags the
-    /// pipeline cache stores after this engine is built.
-    u8 FastDrawParameterClassOf(u32 method) const;
+    /// The class of `method` in IsFastDrawParameterSlow's union, given the fast draw classes
+    /// BuildFastDrawClasses computed for it (the two live in one byte, and the classes are not
+    /// stored yet when this runs). Ranges instead of the two predicates that read a device
+    /// capability, which cannot be precomputed from the flags the pipeline cache stores after
+    /// this engine is built.
+    u8 FastDrawParameterClassOf(u32 method, u8 classes) const;
     void BuildFastDrawClasses();
 
     void ConsumeSinkImpl(Core::System& system) override;
