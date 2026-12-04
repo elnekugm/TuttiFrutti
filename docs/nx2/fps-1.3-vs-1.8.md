@@ -498,6 +498,31 @@ That is the structural lever left, not a per-call one: the per-draw items are a 
 move the frame is more of those 122 700 draws a second being reusable, which is the fast draw
 machinery (`TakeReusableDraw`) and its own subject.
 
+### What ends draw reuse
+
+The same profile logs where the reuse ended. Of 122 700 draws a second, 69 400 took the delta
+path; of the rest, 45 549 went full because the state had changed, and the break each of those
+saw was:
+
+| break | a second |
+|---|---|
+| `deferred call` | **32 705** |
+| `register` | 11 135 |
+| `method` | 1 676 |
+| `fence release` | 543 |
+| `other engine`, `tick work` | about 30 each |
+
+A full draw spends 6.71 us preparing against 2.72 for a delta one, so those 32 705 are **up to
+4 ms of a 33.5 ms frame** - second only to the `method` zone, and invisible until now because
+the `draw` zone splits its time between the two paths and says nothing about which a draw took.
+
+The defer it names is `GpuSplit::DeferWords`, which sends each macro the front runs to the back.
+Of the three call paths (`Defer`, `DeferFunction`, `DeferWords`) it was the one that wrote its
+call head without `FastDrawNeutral`, so every macro ended draw reuse. It carries the flag now,
+and a macro that writes a register the front did not predict ends reuse inside the defer, once
+the macro has run - which is where state the front did not send is first visible. `TickWork` is
+the precedent for the combination: neutral, with `Writes::Caches`.
+
 ## Notes for whoever continues
 
 - Run the unit tests before and after a change to the state path: `build-check` does not run on

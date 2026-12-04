@@ -2352,6 +2352,9 @@ bool Maxwell3D::FrontRunOnBack(Core::System& system, VideoCommon::GpuSplit& spli
             const u64 unexpected = engine_ptr->split_unexpected_writes;
             engine_ptr->Execute(*system_ptr, *this, macro->start, parameters);
             if (engine_ptr->split_unexpected_writes != unexpected) {
+                // A write the front did not predict: it sent no state for it, so the draw reuse
+                // this defer would otherwise keep has to end here, on the back and in order.
+                VideoCommon::Nx2FastDraw::Break(VideoCommon::Nx2FastDraw::Reason::Call);
                 macro->escaped.store(true, std::memory_order_relaxed);
                 escapes->fetch_add(1, std::memory_order_release);
             }
@@ -2360,7 +2363,13 @@ bool Maxwell3D::FrontRunOnBack(Core::System& system, VideoCommon::GpuSplit& spli
                 AsyncReadback::MaybeReport();
             }
         },
-        fs.parameters, VideoCommon::GpuSplit::Writes::Caches);
+        // The macro runs for its effects (its uploads and DMA reads): the register writes it makes
+        // are the block the front predicted and sent before it, and a write it did not predict ends
+        // reuse inside this defer, once the macro ran. Without FastDrawNeutral every macro ends draw
+        // reuse - `deferred call` is the most frequent break reason in Ocarina of Time, and this is
+        // the defer that runs most often.
+        fs.parameters, VideoCommon::GpuSplit::Writes::Caches,
+        VideoCommon::GpuSplit::FastDrawNeutral);
     const u64 position = split.Position();
     fs.back_last = position;
     const bool tracked = fs.control == Regs::ShadowRamControl::Track ||
