@@ -17,6 +17,10 @@ The replay presents on a `VK_EXT_headless_surface` surface (`WindowSystemType::H
 
 The hidden window lives until the replay has shut the GPU down, which destroys the renderer's surface first. A replay raises no dialogs and leaves no window or thread behind.
 
+A present's recorded fences are not waited on: a GPU-only replay does not advance every syncpoint the guest side did, so a recorded value can stay out of reach and the composite then never runs, holding the replay at that present until the timeout. The records are fed in order and the GPU is drained before the composite, so the layers are complete without them. The log names the values each of the first four presents asked for.
+
+A trace holds every guest page its mappings reach, so replaying a complex Switch 2 title can need more memory than the machine has: Ocarina of Time's 180-present trace grew past 12 GiB and the host killed the replay under it. Lavapipe's CPU ASTC decode is the other cost (343 textures in 94 s in that replay), so a heavy trace wants a large host and patience.
+
 `eden-cli --gpu-trace-sample <trace>` writes a synthetic trace that needs no game: one Switch 2 channel whose four frames are two CPU-written images and two sets of 3D engine clears (whole and scissored). The unit tests read it back (`[gpu_trace]`).
 
 `eden-cli --gpu-trace-sample-draws <trace>` writes one that exercises the 3D draw path: four frames of 300 overlapping quads each (a third of them indexed) drawn by a minimal Switch 2 vertex and pixel program pair, with a constant buffer update before every draw, scissor, blend, color mask and viewport changes, and clears between them.

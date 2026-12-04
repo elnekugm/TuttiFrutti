@@ -545,8 +545,23 @@ bool Replayer::Present(const Record& record, std::string& error) {
     for (const PresentFence& fence : fences) {
         nv_fences.push_back({fence.id, fence.value});
     }
+    if (presents < 4) {
+        auto& syncpoints = system.Host1x().GetSyncpointManager();
+        std::string waiting;
+        for (const Service::Nvidia::NvFence& fence : nv_fences) {
+            waiting += fmt::format(" {} (asked {}, now {})", fence.id, fence.value,
+                                   syncpoints.GetGuestSyncpointValue(static_cast<u32>(fence.id)));
+        }
+        LOG_INFO(HW_GPU, "GPU trace replay: present {} waits for{}", presents,
+                 waiting.empty() ? " no fences" : waiting);
+    }
+    // A present's fences order its composite after the work its layers hold. A GPU-only replay does
+    // not advance every syncpoint the guest side did, so a recorded value can stay out of reach and
+    // the composite then never runs, holding the replay at this present. Every record is fed in
+    // order and the GPU is drained below, so the layers are complete: composite without the wait.
+    std::vector<Service::Nvidia::NvFence> no_fences;
     if (width == 0 || height == 0) {
-        system.GPU().RequestComposite(std::move(configs), std::move(nv_fences));
+        system.GPU().RequestComposite(std::move(configs), std::move(no_fences));
         return true;
     }
 
@@ -570,7 +585,7 @@ bool Replayer::Present(const Record& record, std::string& error) {
     system.GPU().Renderer().RequestScreenshot(
         pixels.data(), [&captured](bool) { captured.set_value(true); },
         Layout::DefaultFrameLayout(width, height));
-    system.GPU().RequestComposite(std::move(configs), std::move(nv_fences));
+    system.GPU().RequestComposite(std::move(configs), std::move(no_fences));
     if (done.wait_for(std::chrono::seconds{120}) != std::future_status::ready) {
         error = fmt::format("present {} was never composited", presents);
         return false;
