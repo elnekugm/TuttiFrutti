@@ -4,6 +4,34 @@ All notable changes to Eglantine are documented here. Each release's notes are t
 `## [X.Y.Z]` section (release candidates use the section of the version they are a candidate for).
 New entries go under `## [Unreleased]`; `tools/ci/bump-version.sh` turns them into a version section.
 
+## [Unreleased]
+
+## [2.0] - 2026-12-04
+
+### Performance
+
+- A macro the front runs and `MME_DMA_READ_FIFOED` no longer end draw reuse: a draw that shares
+  memory, mappings, the command buffer, the render pass and the state registers with the previous
+  one keeps its pipeline, views and descriptors. About 13% more fps in Ocarina of Time, measured
+  as CPU per frame.
+- The fast-draw class and parameter of every method share one byte, one uniform bind does one
+  range query, command-list page copies share one barrier pair per batch, and a macro's state
+  writes fold into one applied block.
+- Uniform streams keep their data without the extra copy.
+- The Windows and Linux PGO profiles are retrained from this source.
+
+### Fixed
+
+- GPU trace replay composites without waiting for a present's recorded fences, so traces of
+  titles that fence their presents replay.
+- A local that shadowed `GpuSplit::consumed` no longer breaks the Linux build.
+- Unit tests link again when the OpenGL shader backends are disabled.
+
+### Builds
+
+- Version 2.0. Eight packages: Windows x64 and Linux AppImage, each for x86-64-v3 and AMD
+  znver3/znver4/znver5, built with Release, PGO and ThinLTO.
+
 ## [1.2] - 2026-11-18
 
 ### Performance
@@ -36,10 +64,6 @@ New entries go under `## [Unreleased]`; `tools/ci/bump-version.sh` turns them in
 
 - Version 1.2. Four official packages: Windows x64 and Linux AppImage, each for x86-64-v3 and
   AMD znver3, built with Release, PGO and ThinLTO.
-
-## [Unreleased]
-
-- Fix unit-test linking when the OpenGL shader backends are disabled.
 
 ## [0.1.0]
 
