@@ -540,6 +540,38 @@ makes, and the block carries those with their own flags. It is a fast draw param
 changes were needed: with `0x158` still breaking, removing the call break only renamed the
 reason the draw went full.
 
+### What it bought
+
+Two builds of this tree, one after the other, same spot and user directory. The draws a second
+are nearly the same (126 000 against 128 200), so the two runs did the same work:
+
+| | `0x158` breaking | `0x158` a parameter |
+|---|---|---|
+| game frames a second | 36.0 | **40.6** |
+| the frame | 27.75 ms | **24.64 ms** |
+| back thread busy | 970.2 ms/s | 962.5 ms/s |
+| `0x158` breaks | 35 807 a second | 0 |
+| register breaks | 48 177 | 15 024 |
+| full draws, state changed | 49 699 | 16 800 |
+| delta draws | 76 354 | 111 422 |
+| `read handles` | 49.4 ms/s | 24.8 ms/s |
+
+**+12.8% of frames, 3.1 ms a frame.** The back thread is as busy in both - it is the wall either
+way - and what changed is that it does 3.2 ms less work for each frame, so more frames fit in a
+second. `read handles` halves because the draws that went full are the ones that read every
+handle, and `draw` rises from 109.5 to 139.2 ms/s because that is where a delta draw's
+preparation is charged.
+
+What is left is 15 024 breaks a second, and most of it reads as state that really does change:
+`0x4c3` is `depth_test_func`, `0x54e` is `zeta_enable`, `0x648` and `0x646` the cull face and
+its test. The one group worth a second look is the `0x800`-range addresses (`0x853` 5 991 a
+second, plus `0x813`, `0x856`, `0x816`): those are texture header table entries, which
+`GetDirtyFlagsForMethod` files under `Descriptors`, and a direct write to one is recorded as a
+plain register break where a constant buffer write that reaches the table is recorded as
+`TextureHeaders` - the reason that lets a pipeline retexture instead of resolving the draw
+again. That path was measured neutral once before (it moves the cost rather than removing it),
+so the lead is smaller than 5 991 a second suggests.
+
 ## Notes for whoever continues
 
 - Run the unit tests before and after a change to the state path: `build-check` does not run on
