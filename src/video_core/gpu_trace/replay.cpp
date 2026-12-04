@@ -3,14 +3,20 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <future>
 #include <limits>
+#include <span>
 #include <thread>
 #include <memory>
 #include <unordered_map>
 #include <vector>
+
+#ifndef _WIN32
+#include <sys/types.h>
+#endif
 
 #include <fmt/format.h>
 #include <nlohmann/json.hpp>
@@ -78,6 +84,94 @@ std::string HashString(const Hash& hash) {
     return fmt::format("{:016x}{:016x}", hash[1], hash[0]);
 }
 
+/// Keeps the trace's blobs in a scratch file instead of memory. A trace of a long session carries
+/// gigabytes of guest writes; holding them beside the guest memory they restore doubles the
+/// replay's footprint, and what a replay of Ocarina of Time needs is already a full 4 GiB of guest
+/// memory. Each blob is written once, named by its hash, and read back by the record that uses it.
+class BlobStore {
+public:
+    ~BlobStore() {
+        Close();
+    }
+
+    bool Open(const std::filesystem::path& scratch, std::string& error) {
+        path = scratch;
+#ifdef _WIN32
+        file = _wfopen(path.c_str(), L"w+b");
+#else
+        file = std::fopen(path.c_str(), "w+b");
+#endif
+        if (file == nullptr) {
+            error = "can't create the blob scratch file " + path.string();
+            return false;
+        }
+        std::setvbuf(file, nullptr, _IOFBF, size_t{1} << 20);
+        return true;
+    }
+
+    bool Add(const Hash& hash, std::span<const u8> bytes, std::string& error) {
+        if (entries.contains(hash)) {
+            return true;
+        }
+        if (file == nullptr || (position != end && !Seek(end)) ||
+            std::fwrite(bytes.data(), 1, bytes.size(), file) != bytes.size()) {
+            error = "can't write the blob scratch file " + path.string();
+            return false;
+        }
+        entries.emplace(hash, Entry{end, bytes.size()});
+        end += bytes.size();
+        position = end;
+        return true;
+    }
+
+    /// Reads the blob named by `hash` into `bytes`. False when no blob has that hash.
+    bool Read(const Hash& hash, std::vector<u8>& bytes, std::string& error) {
+        const auto it = entries.find(hash);
+        if (it == entries.end()) {
+            return false;
+        }
+        bytes.resize(static_cast<size_t>(it->second.size));
+        if ((position != it->second.offset && !Seek(it->second.offset)) ||
+            std::fread(bytes.data(), 1, bytes.size(), file) != bytes.size()) {
+            error = "can't read the blob scratch file " + path.string();
+            return false;
+        }
+        position = it->second.offset + bytes.size();
+        return true;
+    }
+
+    void Close() {
+        if (file != nullptr) {
+            std::fclose(file);
+            file = nullptr;
+            std::error_code ec;
+            std::filesystem::remove(path, ec);
+        }
+        entries.clear();
+    }
+
+private:
+    struct Entry {
+        u64 offset;
+        u64 size;
+    };
+
+    bool Seek(u64 offset) {
+#ifdef _WIN32
+        return _fseeki64(file, static_cast<__int64>(offset), SEEK_SET) == 0;
+#else
+        return fseeko(file, static_cast<off_t>(offset), SEEK_SET) == 0;
+#endif
+    }
+
+    std::unordered_map<Hash, Entry, HashKey> entries;
+    std::FILE* file = nullptr;
+    std::filesystem::path path;
+    u64 end = 0;
+    /// Where the last read or write left the stream, so appends and sequential reads don't seek.
+    u64 position = 0;
+};
+
 template <typename T>
 std::span<const T> Array(const Record& record, size_t& offset, size_t count) {
     if (record.payload.size() < offset + count * sizeof(T)) {
@@ -130,7 +224,6 @@ private:
     void Shutdown();
 
     bool ApplyBlob(const Record& record, std::string& error);
-    const std::vector<u8>* FindBlob(const Hash& hash) const;
     void WriteMemory(const MemoryRecord& record, const std::vector<u8>& bytes);
     void InvalidateDevice(u64 physical, u64 size);
     bool Submit(const Record& record, std::string& error);
@@ -152,7 +245,7 @@ private:
     std::vector<ChannelRecord> channel_records;
     std::vector<Record> states;
     std::vector<MemoryRecord> start_memory;
-    std::unordered_map<Hash, std::shared_ptr<const std::vector<u8>>, HashKey> blobs;
+    BlobStore blobs;
 
     std::shared_ptr<Core::Frontend::EmuWindow> window;
     bool powered = false;
@@ -174,9 +267,15 @@ bool Replayer::Run(std::string& error) {
         error = reader.Error();
         return false;
     }
+    std::error_code ec;
+    std::filesystem::create_directories(options.out, ec);
+    if (!blobs.Open(options.out / "trace-blobs.tmp", error)) {
+        return false;
+    }
     if (!ReadSnapshot(error) || !BringUp(error) || !Stream(error)) {
         return false;
     }
+    blobs.Close();
     nlohmann::json summary;
     summary["trace"] = options.trace.filename().string();
     summary["program_id"] = fmt::format("{:016X}", program_id);
@@ -197,14 +296,9 @@ bool Replayer::ApplyBlob(const Record& record, std::string& error) {
         return false;
     }
     const Hash hash = record.As<BlobRecord>().hash;
-    blobs.try_emplace(hash, std::make_shared<const std::vector<u8>>(
-                                record.payload.begin() + sizeof(BlobRecord), record.payload.end()));
-    return true;
-}
-
-const std::vector<u8>* Replayer::FindBlob(const Hash& hash) const {
-    const auto it = blobs.find(hash);
-    return it != blobs.end() ? it->second.get() : nullptr;
+    const auto* const bytes = record.payload.data() + sizeof(BlobRecord);
+    return blobs.Add(hash, std::span<const u8>{bytes, record.payload.size() - sizeof(BlobRecord)},
+                     error);
 }
 
 bool Replayer::ReadSnapshot(std::string& error) {
@@ -330,18 +424,24 @@ bool Replayer::BringUp(std::string& error) {
     powered = true;
 
     auto& backing = system.DeviceMemory().buffer;
+    std::vector<u8> bytes;
     for (const MemoryRecord& memory : start_memory) {
-        const auto* bytes = FindBlob(memory.hash);
-        if (bytes == nullptr || bytes->size() != memory.size) {
-            error = "a memory record names a missing blob";
+        if (!blobs.Read(memory.hash, bytes, error)) {
+            if (error.empty()) {
+                error = "a memory record names a missing blob";
+            }
+            return false;
+        }
+        if (bytes.size() != memory.size) {
+            error = "a memory record names a blob of another size";
             return false;
         }
         if (memory.physical_address + memory.size > backing.BackingSize()) {
             error = fmt::format("memory at {:#x} is outside guest memory", memory.physical_address);
             return false;
         }
-        std::memcpy(backing.BackingBasePointer() + memory.physical_address, bytes->data(),
-                    bytes->size());
+        std::memcpy(backing.BackingBasePointer() + memory.physical_address, bytes.data(),
+                    bytes.size());
     }
     start_memory.clear();
 
@@ -406,7 +506,6 @@ bool Replayer::BringUp(std::string& error) {
         rebound.get_future().wait();
     }
     states.clear();
-    std::filesystem::create_directories(options.out);
     last_frame = Clock::now();
     return true;
 }
@@ -663,16 +762,22 @@ bool Replayer::Stream(std::string& error) {
                 return false;
             }
             const auto memory = record->As<MemoryRecord>();
-            const auto it = blobs.find(memory.hash);
-            if (it == blobs.end() || it->second->size() != memory.size ||
+            std::vector<u8> bytes;
+            if (!blobs.Read(memory.hash, bytes, error)) {
+                if (error.empty()) {
+                    error = "a memory record names a missing blob";
+                }
+                return false;
+            }
+            if (bytes.size() != memory.size ||
                 memory.physical_address + memory.size >
                     system.DeviceMemory().buffer.BackingSize()) {
-                error = "a memory record names a missing blob or lies outside guest memory";
+                error = "a memory record names a blob of another size or lies outside guest memory";
                 return false;
             }
             // Before later reads: the split's front may parse the next list from this memory.
-            gpu.RunInOrder([this, memory, bytes = it->second] { WriteMemory(memory, *bytes); },
-                           true);
+            gpu.RunInOrder(
+                [this, memory, data = std::move(bytes)] { WriteMemory(memory, data); }, true);
             break;
         }
         case RecordType::GmmuMap: {
