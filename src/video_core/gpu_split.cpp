@@ -1177,7 +1177,7 @@ size_t GpuSplit::Execute(const u64* entry, size_t words) {
             Nx2Profile::CountMethod(method, false);
             engine->ConsumeSink(*system);
             bool is_last = (head & IsLast) != 0;
-            u32 consumed = 1;
+            u32 entry_count = 1;
             if ((head & HasSegment) == 0) {
                 std::array<u32, 64> arguments;
                 arguments[0] = argument;
@@ -1195,13 +1195,13 @@ size_t GpuSplit::Execute(const u64* entry, size_t words) {
                     arguments[count] = static_cast<u32>(next >> 32);
                     ++count;
                 }
-                consumed = count;
+                entry_count = count;
                 if (count == 1) {
                     engine->CallMethod(*system, method, argument, is_last);
                 } else {
                     engine->CallMultiMethod(*system, method, arguments.data(), count, count);
                 }
-                return consumed;
+                return entry_count;
             }
             if ((head & HasSegment) != 0) {
                 engine->current_dma_segment = entry[1];
