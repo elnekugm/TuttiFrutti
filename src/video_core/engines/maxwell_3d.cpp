@@ -1919,7 +1919,7 @@ void Maxwell3D::FrontWrite(VideoCommon::GpuSplit& split, FrontState& fs, u32 met
         // Sent with the state writes around it. A register a macro the back ran may have
         // written, and replays, which store the shadow RAM's entry, keep their own entries.
         if (fs.state_blocks && !back_owned && fs.control != Regs::ShadowRamControl::Replay) {
-            split.StateWrite(this, method, value, {dirty.tables[0][method], dirty.tables[1][method]},
+            split.StateWrite(this, method, value, dirty.tables[method],
                              !IsFastDrawParameter(method), fs.draw_pending);
             fs.sink_pending = false;
             return;
@@ -1978,7 +1978,7 @@ void Maxwell3D::FrontWrite(VideoCommon::GpuSplit& split, FrontState& fs, u32 met
             // stored, and the back settles that once per block. Constant buffer data stays out of
             // it as well: GpuSplit's back puts consecutive words in one upload, which a block
             // would turn back into a ProcessCBData each.
-            split.StateWrite(this, method, value, {dirty.tables[0][method], dirty.tables[1][method]},
+            split.StateWrite(this, method, value, dirty.tables[method],
                              !IsFastDrawParameter(method), fs.draw_pending,
                              method == MAXWELL3D_REG_INDEX(draw.begin) ||
                                  (fast_draw_class[method] & FastDrawInstanceLoop) != 0);

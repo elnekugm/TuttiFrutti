@@ -25,16 +25,15 @@ using namespace VideoCommon::Dirty;
 using Tegra::Engines::Maxwell3D;
 using Regs = Maxwell3D::Regs;
 using Tables = Maxwell3D::DirtyState::Tables;
-using Table = Maxwell3D::DirtyState::Table;
 
 void SetupDirtyColorMasks(Tables& tables) {
-    tables[0][OFF(color_mask_common)] = ColorMaskCommon;
+    tables[OFF(color_mask_common)][0] = ColorMaskCommon;
     for (std::size_t rt = 0; rt < Regs::NumRenderTargets; ++rt) {
         const std::size_t offset = OFF(color_mask) + rt * NUM(color_mask[0]);
-        FillBlock(tables[0], offset, NUM(color_mask[0]), ColorMask0 + rt);
+        FillHalf(tables, offset, NUM(color_mask[0]), ColorMask0 + rt, 0);
     }
 
-    FillBlock(tables[1], OFF(color_mask), NUM(color_mask), ColorMasks);
+    FillHalf(tables, OFF(color_mask), NUM(color_mask), ColorMasks, 1);
 }
 
 void SetupDirtyVertexInstances(Tables& tables) {
@@ -42,22 +41,22 @@ void SetupDirtyVertexInstances(Tables& tables) {
     for (std::size_t i = 0; i < Regs::NumVertexArrays; ++i) {
         const std::size_t array_offset = OFF(vertex_streams) + i * NUM(vertex_streams[0]);
         const std::size_t instance_array_offset = array_offset + instance_base_offset;
-        tables[0][instance_array_offset] = static_cast<u8>(VertexInstance0 + i);
-        tables[1][instance_array_offset] = VertexInstances;
+        tables[instance_array_offset][0] = static_cast<u8>(VertexInstance0 + i);
+        tables[instance_array_offset][1] = VertexInstances;
 
         const std::size_t instance_offset = OFF(vertex_stream_instances) + i;
-        tables[0][instance_offset] = static_cast<u8>(VertexInstance0 + i);
-        tables[1][instance_offset] = VertexInstances;
+        tables[instance_offset][0] = static_cast<u8>(VertexInstance0 + i);
+        tables[instance_offset][1] = VertexInstances;
     }
 }
 
 void SetupDirtyVertexFormat(Tables& tables) {
     for (std::size_t i = 0; i < Regs::NumVertexAttributes; ++i) {
         const std::size_t offset = OFF(vertex_attrib_format) + i * NUM(vertex_attrib_format[0]);
-        FillBlock(tables[0], offset, NUM(vertex_attrib_format[0]), VertexFormat0 + i);
+        FillHalf(tables, offset, NUM(vertex_attrib_format[0]), VertexFormat0 + i, 0);
     }
 
-    FillBlock(tables[1], OFF(vertex_attrib_format), Regs::NumVertexAttributes, VertexFormats);
+    FillHalf(tables, OFF(vertex_attrib_format), Regs::NumVertexAttributes, VertexFormats, 1);
 }
 
 void SetupDirtyViewports(Tables& tables) {
@@ -65,39 +64,38 @@ void SetupDirtyViewports(Tables& tables) {
         const std::size_t transf_offset = OFF(viewport_transform) + i * NUM(viewport_transform[0]);
         const std::size_t viewport_offset = OFF(viewports) + i * NUM(viewports[0]);
 
-        FillBlock(tables[0], transf_offset, NUM(viewport_transform[0]), Viewport0 + i);
-        FillBlock(tables[0], viewport_offset, NUM(viewports[0]), Viewport0 + i);
+        FillHalf(tables, transf_offset, NUM(viewport_transform[0]), Viewport0 + i, 0);
+        FillHalf(tables, viewport_offset, NUM(viewports[0]), Viewport0 + i, 0);
     }
 
-    FillBlock(tables[1], OFF(viewport_transform), NUM(viewport_transform), Viewports);
-    FillBlock(tables[1], OFF(viewports), NUM(viewports), Viewports);
+    FillHalf(tables, OFF(viewport_transform), NUM(viewport_transform), Viewports, 1);
+    FillHalf(tables, OFF(viewports), NUM(viewports), Viewports, 1);
 
-    tables[0][OFF(viewport_scale_offset_enabled)] = ViewportTransform;
-    tables[1][OFF(viewport_scale_offset_enabled)] = Viewports;
+    tables[OFF(viewport_scale_offset_enabled)][0] = ViewportTransform;
+    tables[OFF(viewport_scale_offset_enabled)][1] = Viewports;
 }
 
 void SetupDirtyScissors(Tables& tables) {
     for (std::size_t i = 0; i < Regs::NumViewports; ++i) {
         const std::size_t offset = OFF(scissor_test) + i * NUM(scissor_test[0]);
-        FillBlock(tables[0], offset, NUM(scissor_test[0]), Scissor0 + i);
+        FillHalf(tables, offset, NUM(scissor_test[0]), Scissor0 + i, 0);
     }
-    FillBlock(tables[1], OFF(scissor_test), NUM(scissor_test), Scissors);
+    FillHalf(tables, OFF(scissor_test), NUM(scissor_test), Scissors, 1);
 }
 
 void SetupDirtyPolygonModes(Tables& tables) {
-    tables[0][OFF(polygon_mode_front)] = PolygonModeFront;
-    tables[0][OFF(polygon_mode_back)] = PolygonModeBack;
+    tables[OFF(polygon_mode_front)][0] = PolygonModeFront;
+    tables[OFF(polygon_mode_back)][0] = PolygonModeBack;
 
-    tables[1][OFF(polygon_mode_front)] = PolygonModes;
-    tables[1][OFF(polygon_mode_back)] = PolygonModes;
-    tables[0][OFF(fill_via_triangle_mode)] = PolygonModes;
+    tables[OFF(polygon_mode_front)][1] = PolygonModes;
+    tables[OFF(polygon_mode_back)][1] = PolygonModes;
+    tables[OFF(fill_via_triangle_mode)][0] = PolygonModes;
 }
 
 void SetupDirtyDepthTest(Tables& tables) {
-    auto& table = tables[0];
-    table[OFF(depth_test_enable)] = DepthTest;
-    table[OFF(depth_write_enabled)] = DepthMask;
-    table[OFF(depth_test_func)] = DepthTest;
+    tables[OFF(depth_test_enable)][0] = DepthTest;
+    tables[OFF(depth_write_enabled)][0] = DepthMask;
+    tables[OFF(depth_test_func)][0] = DepthTest;
 }
 
 void SetupDirtyStencilTest(Tables& tables) {
@@ -109,98 +107,94 @@ void SetupDirtyStencilTest(Tables& tables) {
         OFF(stencil_back_op.fail),    OFF(stencil_back_op.zfail), OFF(stencil_back_op.zpass),
         OFF(stencil_back_mask)};
     for (const auto offset : offsets) {
-        tables[0][offset] = StencilTest;
+        tables[offset][0] = StencilTest;
     }
 }
 
 void SetupDirtyAlphaTest(Tables& tables) {
-    auto& table = tables[0];
-    table[OFF(alpha_test_ref)] = AlphaTest;
-    table[OFF(alpha_test_func)] = AlphaTest;
-    table[OFF(alpha_test_enabled)] = AlphaTest;
+    tables[OFF(alpha_test_ref)][0] = AlphaTest;
+    tables[OFF(alpha_test_func)][0] = AlphaTest;
+    tables[OFF(alpha_test_enabled)][0] = AlphaTest;
 }
 
 void SetupDirtyBlend(Tables& tables) {
-    FillBlock(tables[0], OFF(blend_color), NUM(blend_color), BlendColor);
+    FillHalf(tables, OFF(blend_color), NUM(blend_color), BlendColor, 0);
 
-    tables[0][OFF(blend_per_target_enabled)] = BlendIndependentEnabled;
+    tables[OFF(blend_per_target_enabled)][0] = BlendIndependentEnabled;
 
     for (std::size_t i = 0; i < Regs::NumRenderTargets; ++i) {
         const std::size_t offset = OFF(blend_per_target) + i * NUM(blend_per_target[0]);
-        FillBlock(tables[0], offset, NUM(blend_per_target[0]), BlendState0 + i);
+        FillHalf(tables, offset, NUM(blend_per_target[0]), BlendState0 + i, 0);
 
-        tables[0][OFF(blend.enable) + i] = static_cast<u8>(BlendState0 + i);
+        tables[OFF(blend.enable) + i][0] = static_cast<u8>(BlendState0 + i);
     }
-    FillBlock(tables[1], OFF(blend_per_target), NUM(blend_per_target), BlendStates);
-    FillBlock(tables[1], OFF(blend), NUM(blend), BlendStates);
+    FillHalf(tables, OFF(blend_per_target), NUM(blend_per_target), BlendStates, 1);
+    FillHalf(tables, OFF(blend), NUM(blend), BlendStates, 1);
 }
 
 void SetupDirtyPrimitiveRestart(Tables& tables) {
-    FillBlock(tables[0], OFF(primitive_restart), NUM(primitive_restart), PrimitiveRestart);
+    FillHalf(tables, OFF(primitive_restart), NUM(primitive_restart), PrimitiveRestart, 0);
 }
 
 void SetupDirtyPolygonOffset(Tables& tables) {
-    auto& table = tables[0];
-    table[OFF(polygon_offset_fill_enable)] = PolygonOffset;
-    table[OFF(polygon_offset_line_enable)] = PolygonOffset;
-    table[OFF(polygon_offset_point_enable)] = PolygonOffset;
-    table[OFF(slope_scale_depth_bias)] = PolygonOffset;
-    table[OFF(depth_bias)] = PolygonOffset;
-    table[OFF(depth_bias_clamp)] = PolygonOffset;
+    tables[OFF(polygon_offset_fill_enable)][0] = PolygonOffset;
+    tables[OFF(polygon_offset_line_enable)][0] = PolygonOffset;
+    tables[OFF(polygon_offset_point_enable)][0] = PolygonOffset;
+    tables[OFF(slope_scale_depth_bias)][0] = PolygonOffset;
+    tables[OFF(depth_bias)][0] = PolygonOffset;
+    tables[OFF(depth_bias_clamp)][0] = PolygonOffset;
 }
 
 void SetupDirtyMultisampleControl(Tables& tables) {
-    FillBlock(tables[0], OFF(anti_alias_alpha_control), NUM(anti_alias_alpha_control),
-              MultisampleControl);
+    FillHalf(tables, OFF(anti_alias_alpha_control), NUM(anti_alias_alpha_control),
+              MultisampleControl, 0);
 }
 
 void SetupDirtyRasterizeEnable(Tables& tables) {
-    tables[0][OFF(rasterize_enable)] = RasterizeEnable;
+    tables[OFF(rasterize_enable)][0] = RasterizeEnable;
 }
 
 void SetupDirtyFramebufferSRGB(Tables& tables) {
-    tables[0][OFF(framebuffer_srgb)] = FramebufferSRGB;
+    tables[OFF(framebuffer_srgb)][0] = FramebufferSRGB;
 }
 
 void SetupDirtyLogicOp(Tables& tables) {
-    FillBlock(tables[0], OFF(logic_op), NUM(logic_op), LogicOp);
+    FillHalf(tables, OFF(logic_op), NUM(logic_op), LogicOp, 0);
 }
 
 void SetupDirtyFragmentClampColor(Tables& tables) {
-    tables[0][OFF(frag_color_clamp)] = FragmentClampColor;
+    tables[OFF(frag_color_clamp)][0] = FragmentClampColor;
 }
 
 void SetupDirtyPointSize(Tables& tables) {
-    tables[0][OFF(point_size_attribute)] = PointSize;
-    tables[0][OFF(point_size)] = PointSize;
-    tables[0][OFF(point_sprite_enable)] = PointSize;
+    tables[OFF(point_size_attribute)][0] = PointSize;
+    tables[OFF(point_size)][0] = PointSize;
+    tables[OFF(point_sprite_enable)][0] = PointSize;
 }
 
 void SetupDirtyLineWidth(Tables& tables) {
-    tables[0][OFF(line_width_smooth)] = LineWidth;
-    tables[0][OFF(line_width_aliased)] = LineWidth;
-    tables[0][OFF(line_anti_alias_enable)] = LineWidth;
+    tables[OFF(line_width_smooth)][0] = LineWidth;
+    tables[OFF(line_width_aliased)][0] = LineWidth;
+    tables[OFF(line_anti_alias_enable)][0] = LineWidth;
 }
 
 void SetupDirtyClipControl(Tables& tables) {
-    auto& table = tables[0];
-    table[OFF(window_origin)] = ClipControl;
-    table[OFF(depth_mode)] = ClipControl;
+    tables[OFF(window_origin)][0] = ClipControl;
+    tables[OFF(depth_mode)][0] = ClipControl;
 }
 
 void SetupDirtyDepthClampEnabled(Tables& tables) {
-    tables[0][OFF(viewport_clip_control)] = DepthClampEnabled;
+    tables[OFF(viewport_clip_control)][0] = DepthClampEnabled;
 }
 
 void SetupDirtyMisc(Tables& tables) {
-    auto& table = tables[0];
 
-    table[OFF(user_clip_enable)] = ClipDistances;
+    tables[OFF(user_clip_enable)][0] = ClipDistances;
 
-    table[OFF(gl_front_face)] = FrontFace;
+    tables[OFF(gl_front_face)][0] = FrontFace;
 
-    table[OFF(gl_cull_test_enabled)] = CullTest;
-    table[OFF(gl_cull_face)] = CullTest;
+    tables[OFF(gl_cull_test_enabled)][0] = CullTest;
+    tables[OFF(gl_cull_face)][0] = CullTest;
 }
 
 } // Anonymous namespace

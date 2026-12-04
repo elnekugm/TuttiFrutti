@@ -28,12 +28,12 @@ void SetupDirtyVertexBuffers(Maxwell3D::DirtyState::Tables& tables) {
 }
 
 void SetupIndexBuffer(Maxwell3D::DirtyState::Tables& tables) {
-    FillBlock(tables[0], OFF(index_buffer), NUM(index_buffer), IndexBuffer);
+    FillHalf(tables, OFF(index_buffer), NUM(index_buffer), IndexBuffer, 0);
 }
 
 void SetupDirtyDescriptors(Maxwell3D::DirtyState::Tables& tables) {
-    FillBlock(tables[0], OFF(tex_header), NUM(tex_header), Descriptors);
-    FillBlock(tables[0], OFF(tex_sampler), NUM(tex_sampler), Descriptors);
+    FillHalf(tables, OFF(tex_header), NUM(tex_header), Descriptors, 0);
+    FillHalf(tables, OFF(tex_sampler), NUM(tex_sampler), Descriptors, 0);
 }
 
 void SetupDirtyRenderTargets(Maxwell3D::DirtyState::Tables& tables) {
@@ -41,30 +41,29 @@ void SetupDirtyRenderTargets(Maxwell3D::DirtyState::Tables& tables) {
     static constexpr std::size_t begin = OFF(rt);
     static constexpr std::size_t num = num_per_rt * Maxwell3D::Regs::NumRenderTargets;
     for (std::size_t rt = 0; rt < Maxwell3D::Regs::NumRenderTargets; ++rt) {
-        FillBlock(tables[0], begin + rt * num_per_rt, num_per_rt, ColorBuffer0 + rt);
+        FillHalf(tables, begin + rt * num_per_rt, num_per_rt, ColorBuffer0 + rt, 0);
     }
-    FillBlock(tables[1], begin, num, RenderTargets);
-    FillBlock(tables[0], OFF(surface_clip), NUM(surface_clip), RenderTargets);
+    FillHalf(tables, begin, num, RenderTargets, 1);
+    FillHalf(tables, OFF(surface_clip), NUM(surface_clip), RenderTargets, 0);
 
-    tables[0][OFF(rt_control)] = RenderTargets;
-    tables[1][OFF(rt_control)] = RenderTargetControl;
+    tables[OFF(rt_control)][0] = RenderTargets;
+    tables[OFF(rt_control)][1] = RenderTargetControl;
 
     static constexpr std::array zeta_flags{ZetaBuffer, RenderTargets};
     for (std::size_t i = 0; i < std::size(zeta_flags); ++i) {
         const u8 flag = zeta_flags[i];
-        auto& table = tables[i];
-        table[OFF(zeta_enable)] = flag;
-        table[OFF(zeta_size.width)] = flag;
-        table[OFF(zeta_size.height)] = flag;
-        FillBlock(table, OFF(zeta), NUM(zeta), flag);
+        tables[OFF(zeta_enable)][i] = flag;
+        tables[OFF(zeta_size.width)][i] = flag;
+        tables[OFF(zeta_size.height)][i] = flag;
+        FillHalf(tables, OFF(zeta), NUM(zeta), flag, i);
     }
 }
 
 void SetupDirtyShaders(Maxwell3D::DirtyState::Tables& tables) {
-    FillBlock(tables[0], OFF(pipelines), NUM(pipelines[0]) * Maxwell3D::Regs::MaxShaderProgram,
-              Shaders);
+    FillHalf(tables, OFF(pipelines), NUM(pipelines[0]) * Maxwell3D::Regs::MaxShaderProgram,
+              Shaders, 0);
     // Task and mesh programs are translated with the mesh registers.
-    FillBlock(tables[1], Maxwell3D::Regs::MeshControl, 4, Shaders);
+    FillHalf(tables, Maxwell3D::Regs::MeshControl, 4, Shaders, 1);
 }
 } // Anonymous namespace
 

@@ -112,18 +112,22 @@ constexpr std::pair<u8, u8> GetDirtyFlagsForMethod(u32 method) {
     return {NullEntry, NullEntry};
 }
 
+/// Fills the `which` (0 or 1) dirty flag class of each method in [begin, begin + num) with
+/// `dirty_index`.
 template <typename Integer>
-void FillBlock(Tegra::Engines::Maxwell3D::DirtyState::Table& table, std::size_t begin,
-               std::size_t num, Integer dirty_index) {
-    const auto it = std::begin(table) + begin;
-    std::fill(it, it + num, static_cast<u8>(dirty_index));
+void FillHalf(Tegra::Engines::Maxwell3D::DirtyState::Tables& tables, std::size_t begin,
+              std::size_t num, Integer dirty_index, std::size_t which) {
+    for (std::size_t i = 0; i < num; ++i) {
+        tables[begin + i][which] = static_cast<u8>(dirty_index);
+    }
 }
 
+/// Fills both flag classes of each method in [begin, begin + num), one flag index each.
 template <typename Integer1, typename Integer2>
 void FillBlock(Tegra::Engines::Maxwell3D::DirtyState::Tables& tables, std::size_t begin,
                std::size_t num, Integer1 index_a, Integer2 index_b) {
-    FillBlock(tables[0], begin, num, index_a);
-    FillBlock(tables[1], begin, num, index_b);
+    FillHalf(tables, begin, num, index_a, 0);
+    FillHalf(tables, begin, num, index_b, 1);
 }
 
 void SetupDirtyFlags(Tegra::Engines::Maxwell3D::DirtyState::Tables& tables);

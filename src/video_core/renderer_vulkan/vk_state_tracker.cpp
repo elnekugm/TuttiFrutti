@@ -81,38 +81,37 @@ Maxwell3D::DirtyState::Flags MakeInvalidationFlags() {
 }
 
 void SetupDirtyViewports(Maxwell3D::DirtyState::Tables& tables) {
-    FillBlock(tables[0], OFF(viewport_transform), NUM(viewport_transform), Viewports);
-    FillBlock(tables[0], OFF(viewports), NUM(viewports), Viewports);
-    FillBlock(tables[1], OFF(surface_clip), NUM(surface_clip), Viewports);
-    tables[0][OFF(viewport_scale_offset_enabled)] = Viewports;
-    tables[1][OFF(window_origin)] = Viewports;
+    FillHalf(tables, OFF(viewport_transform), NUM(viewport_transform), Viewports, 0);
+    FillHalf(tables, OFF(viewports), NUM(viewports), Viewports, 0);
+    FillHalf(tables, OFF(surface_clip), NUM(surface_clip), Viewports, 1);
+    tables[OFF(viewport_scale_offset_enabled)][0] = Viewports;
+    tables[OFF(window_origin)][1] = Viewports;
 }
 
 void SetupDirtyScissors(Maxwell3D::DirtyState::Tables& tables) {
-    FillBlock(tables[0], OFF(scissor_test), NUM(scissor_test), Scissors);
+    FillHalf(tables, OFF(scissor_test), NUM(scissor_test), Scissors, 0);
 }
 
 void SetupDirtyDepthBias(Maxwell3D::DirtyState::Tables& tables) {
-    auto& table = tables[0];
-    table[OFF(depth_bias)] = DepthBias;
-    table[OFF(depth_bias_clamp)] = DepthBias;
-    table[OFF(slope_scale_depth_bias)] = DepthBias;
+    tables[OFF(depth_bias)][0] = DepthBias;
+    tables[OFF(depth_bias_clamp)][0] = DepthBias;
+    tables[OFF(slope_scale_depth_bias)][0] = DepthBias;
 }
 
 void SetupDirtyBlendConstants(Maxwell3D::DirtyState::Tables& tables) {
-    FillBlock(tables[0], OFF(blend_color), NUM(blend_color), BlendConstants);
+    FillHalf(tables, OFF(blend_color), NUM(blend_color), BlendConstants, 0);
 }
 
 void SetupDirtyDepthBounds(Maxwell3D::DirtyState::Tables& tables) {
-    FillBlock(tables[0], OFF(depth_bounds), NUM(depth_bounds), DepthBounds);
+    FillHalf(tables, OFF(depth_bounds), NUM(depth_bounds), DepthBounds, 0);
 }
 
 void SetupDirtyStencilProperties(Maxwell3D::DirtyState::Tables& tables) {
     const auto setup = [&](size_t position, u8 flag) {
-        tables[0][position] = flag;
-        tables[1][position] = StencilProperties;
+        tables[position][0] = flag;
+        tables[position][1] = StencilProperties;
     };
-    tables[0][OFF(stencil_two_side_enable)] = StencilProperties;
+    tables[OFF(stencil_two_side_enable)][0] = StencilProperties;
     setup(OFF(stencil_front_ref), StencilReference);
     setup(OFF(stencil_front_mask), StencilWriteMask);
     setup(OFF(stencil_front_func_mask), StencilCompare);
@@ -122,20 +121,19 @@ void SetupDirtyStencilProperties(Maxwell3D::DirtyState::Tables& tables) {
 }
 
 void SetupDirtyLineWidth(Maxwell3D::DirtyState::Tables& tables) {
-    tables[0][OFF(line_width_smooth)] = LineWidth;
-    tables[0][OFF(line_width_aliased)] = LineWidth;
+    tables[OFF(line_width_smooth)][0] = LineWidth;
+    tables[OFF(line_width_aliased)][0] = LineWidth;
 }
 
 void SetupDirtyCullMode(Maxwell3D::DirtyState::Tables& tables) {
-    auto& table = tables[0];
-    table[OFF(gl_cull_face)] = CullMode;
-    table[OFF(gl_cull_test_enabled)] = CullMode;
+    tables[OFF(gl_cull_face)][0] = CullMode;
+    tables[OFF(gl_cull_test_enabled)][0] = CullMode;
 }
 
 void SetupDirtyStateEnable(Maxwell3D::DirtyState::Tables& tables) {
     const auto setup = [&](size_t position, u8 flag) {
-        tables[0][position] = flag;
-        tables[1][position] = StateEnable;
+        tables[position][0] = flag;
+        tables[position][1] = StateEnable;
     };
     setup(OFF(depth_bounds_enable), DepthBoundsEnable);
     setup(OFF(depth_test_enable), DepthTestEnable);
@@ -154,52 +152,50 @@ void SetupDirtyStateEnable(Maxwell3D::DirtyState::Tables& tables) {
 }
 
 void SetupDirtyDepthCompareOp(Maxwell3D::DirtyState::Tables& tables) {
-    tables[0][OFF(depth_test_func)] = DepthCompareOp;
+    tables[OFF(depth_test_func)][0] = DepthCompareOp;
 }
 
 void SetupDirtyFrontFace(Maxwell3D::DirtyState::Tables& tables) {
-    auto& table = tables[0];
-    table[OFF(gl_front_face)] = FrontFace;
-    table[OFF(window_origin)] = FrontFace;
+    tables[OFF(gl_front_face)][0] = FrontFace;
+    tables[OFF(window_origin)][0] = FrontFace;
 }
 
 void SetupDirtyStencilOp(Maxwell3D::DirtyState::Tables& tables) {
-    auto& table = tables[0];
-    table[OFF(stencil_front_op.fail)] = StencilOp;
-    table[OFF(stencil_front_op.zfail)] = StencilOp;
-    table[OFF(stencil_front_op.zpass)] = StencilOp;
-    table[OFF(stencil_front_op.func)] = StencilOp;
-    table[OFF(stencil_back_op.fail)] = StencilOp;
-    table[OFF(stencil_back_op.zfail)] = StencilOp;
-    table[OFF(stencil_back_op.zpass)] = StencilOp;
-    table[OFF(stencil_back_op.func)] = StencilOp;
+    tables[OFF(stencil_front_op.fail)][0] = StencilOp;
+    tables[OFF(stencil_front_op.zfail)][0] = StencilOp;
+    tables[OFF(stencil_front_op.zpass)][0] = StencilOp;
+    tables[OFF(stencil_front_op.func)][0] = StencilOp;
+    tables[OFF(stencil_back_op.fail)][0] = StencilOp;
+    tables[OFF(stencil_back_op.zfail)][0] = StencilOp;
+    tables[OFF(stencil_back_op.zpass)][0] = StencilOp;
+    tables[OFF(stencil_back_op.func)][0] = StencilOp;
 
     // Table 0 is used by StencilProperties
-    tables[1][OFF(stencil_two_side_enable)] = StencilOp;
+    tables[OFF(stencil_two_side_enable)][1] = StencilOp;
 }
 
 void SetupDirtyBlending(Maxwell3D::DirtyState::Tables& tables) {
-    tables[0][OFF(color_mask_common)] = Blending;
-    tables[1][OFF(color_mask_common)] = ColorMask;
-    tables[0][OFF(blend_per_target_enabled)] = Blending;
-    tables[1][OFF(blend_per_target_enabled)] = BlendEquations;
-    FillBlock(tables[0], OFF(color_mask), NUM(color_mask), Blending);
-    FillBlock(tables[1], OFF(color_mask), NUM(color_mask), ColorMask);
-    FillBlock(tables[0], OFF(blend), NUM(blend), Blending);
-    FillBlock(tables[1], OFF(blend), NUM(blend), BlendEquations);
-    FillBlock(tables[1], OFF(blend.enable), NUM(blend.enable), BlendEnable);
-    FillBlock(tables[0], OFF(blend_per_target), NUM(blend_per_target), Blending);
-    FillBlock(tables[1], OFF(blend_per_target), NUM(blend_per_target), BlendEquations);
+    tables[OFF(color_mask_common)][0] = Blending;
+    tables[OFF(color_mask_common)][1] = ColorMask;
+    tables[OFF(blend_per_target_enabled)][0] = Blending;
+    tables[OFF(blend_per_target_enabled)][1] = BlendEquations;
+    FillHalf(tables, OFF(color_mask), NUM(color_mask), Blending, 0);
+    FillHalf(tables, OFF(color_mask), NUM(color_mask), ColorMask, 1);
+    FillHalf(tables, OFF(blend), NUM(blend), Blending, 0);
+    FillHalf(tables, OFF(blend), NUM(blend), BlendEquations, 1);
+    FillHalf(tables, OFF(blend.enable), NUM(blend.enable), BlendEnable, 1);
+    FillHalf(tables, OFF(blend_per_target), NUM(blend_per_target), Blending, 0);
+    FillHalf(tables, OFF(blend_per_target), NUM(blend_per_target), BlendEquations, 1);
 }
 
 void SetupDirtySpecialOps(Maxwell3D::DirtyState::Tables& tables) {
-    tables[0][OFF(logic_op.op)] = LogicOp;
+    tables[OFF(logic_op.op)][0] = LogicOp;
 }
 
 void SetupDirtyViewportSwizzles(Maxwell3D::DirtyState::Tables& tables) {
     static constexpr size_t swizzle_offset = 6;
     for (size_t index = 0; index < Regs::NumViewports; ++index) {
-        tables[1][OFF(viewport_transform) + index * NUM(viewport_transform[0]) + swizzle_offset] =
+        tables[OFF(viewport_transform) + index * NUM(viewport_transform[0]) + swizzle_offset][1] =
             ViewportSwizzles;
     }
 }
@@ -207,9 +203,9 @@ void SetupDirtyViewportSwizzles(Maxwell3D::DirtyState::Tables& tables) {
 void SetupDirtyVertexAttributes(Maxwell3D::DirtyState::Tables& tables) {
     for (size_t i = 0; i < Regs::NumVertexAttributes; ++i) {
         const size_t offset = OFF(vertex_attrib_format) + i * NUM(vertex_attrib_format[0]);
-        FillBlock(tables[0], offset, NUM(vertex_attrib_format[0]), VertexAttribute0 + i);
+        FillHalf(tables, offset, NUM(vertex_attrib_format[0]), VertexAttribute0 + i, 0);
     }
-    FillBlock(tables[1], OFF(vertex_attrib_format), Regs::NumVertexAttributes, VertexInput);
+    FillHalf(tables, OFF(vertex_attrib_format), Regs::NumVertexAttributes, VertexInput, 1);
 }
 
 void SetupDirtyVertexBindings(Maxwell3D::DirtyState::Tables& tables) {
@@ -217,19 +213,18 @@ void SetupDirtyVertexBindings(Maxwell3D::DirtyState::Tables& tables) {
     static constexpr size_t divisor_offset = 3;
     for (size_t i = 0; i < Regs::NumVertexArrays; ++i) {
         const u8 flag = static_cast<u8>(VertexBinding0 + i);
-        tables[0][OFF(vertex_stream_instances) + i] = VertexInput;
-        tables[1][OFF(vertex_stream_instances) + i] = flag;
-        tables[0][OFF(vertex_streams) + i * NUM(vertex_streams[0]) + divisor_offset] = VertexInput;
-        tables[1][OFF(vertex_streams) + i * NUM(vertex_streams[0]) + divisor_offset] = flag;
+        tables[OFF(vertex_stream_instances) + i][0] = VertexInput;
+        tables[OFF(vertex_stream_instances) + i][1] = flag;
+        tables[OFF(vertex_streams) + i * NUM(vertex_streams[0]) + divisor_offset][0] = VertexInput;
+        tables[OFF(vertex_streams) + i * NUM(vertex_streams[0]) + divisor_offset][1] = flag;
     }
 }
 
 void SetupRasterModes(Maxwell3D::DirtyState::Tables &tables) {
-    auto& table = tables[0];
 
-    table[OFF(line_stipple_params)] = LineStippleParams;
-    table[OFF(conservative_raster_enable)] = ConservativeRasterizationMode;
-    table[OFF(line_anti_alias_enable)] = LineRasterizationMode;
+    tables[OFF(line_stipple_params)][0] = LineStippleParams;
+    tables[OFF(conservative_raster_enable)][0] = ConservativeRasterizationMode;
+    tables[OFF(line_anti_alias_enable)][0] = LineRasterizationMode;
 }
 } // Anonymous namespace
 

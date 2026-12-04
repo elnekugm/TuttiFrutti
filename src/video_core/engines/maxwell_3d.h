@@ -3253,8 +3253,7 @@ public:
             if (!engine.IsFastDrawParameter(method)) {
                 last_break = method;
             }
-            for (const auto& table : engine.dirty.tables) {
-                const u32 flag = table[method];
+            for (const u8 flag : engine.dirty.tables[method]) {
                 flags[flag / 64] |= u64{1} << (flag % 64);
             }
             writes[count++] = u64{method} | (u64{value} << 32);
@@ -3294,8 +3293,11 @@ public:
 
     struct DirtyState {
         using Flags = std::bitset<(std::numeric_limits<u8>::max)() + 1>;
-        using Table = std::array<u8, Regs::NUM_REGS>;
-        using Tables = std::array<std::array<u8, Regs::NUM_REGS>, 2>;
+        /// The two dirty flag classes of each method, in one 2-byte entry: a register write sets
+        /// two flag bits, and with the two classes 3.5 KiB apart that touched two cache lines a
+        /// write (the write path is the hottest thing here). `tables[method][0]` is the first
+        /// class, `tables[method][1]` the second.
+        using Tables = std::array<std::array<u8, 2>, Regs::NUM_REGS>;
 
         Flags flags;
         Tables tables{};
@@ -3430,8 +3432,8 @@ private:
             VideoCommon::Nx2FastDraw::Break(VideoCommon::Nx2FastDraw::Reason::Register, method);
         }
         regs.reg_array[method] = argument;
-        for (const auto& table : dirty.tables) {
-            dirty.flags[table[method]] = true;
+        for (const u8 flag : dirty.tables[method]) {
+            dirty.flags[flag] = true;
         }
         if (render_view_writes) [[unlikely]] {
             VideoCommon::Nx2RenderView::NoteWrite(*render_view_writes, method);
