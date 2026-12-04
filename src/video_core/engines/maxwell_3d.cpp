@@ -370,6 +370,12 @@ bool Maxwell3D::IsFastDrawParameterSlow(u32 method) const {
     case MAXWELL3D_REG_INDEX(index_buffer.limit_addr_low):
     case MAXWELL3D_REG_INDEX(index_buffer.format):
         return true;
+    // MME_DMA_READ_FIFOED (0x158): the channel a macro pulls the next words of its own call's
+    // parameters through. It changes no state a draw resolves - what those words become reaches
+    // the engine as the writes the macro then makes, which the block it travels in carries with
+    // their own flags - so it does not end reuse (Ocarina of Time writes it for every macro).
+    case 0x158:
+        return true;
     default:
         return (fast_draw_class[method] &
                 (FastDrawDelta | FastDrawInstanceLoop | FastDrawNeutral)) != 0 ||
@@ -392,6 +398,9 @@ u8 Maxwell3D::FastDrawParameterClassOf(u32 method) const {
     case MAXWELL3D_REG_INDEX(index_buffer.limit_addr_high):
     case MAXWELL3D_REG_INDEX(index_buffer.limit_addr_low):
     case MAXWELL3D_REG_INDEX(index_buffer.format):
+        return FastDrawParamAlways;
+    // MME_DMA_READ_FIFOED (0x158), as in IsFastDrawParameterSlow.
+    case 0x158:
         return FastDrawParamAlways;
     default:
         break;
