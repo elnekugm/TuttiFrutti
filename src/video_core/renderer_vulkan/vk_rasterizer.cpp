@@ -3687,7 +3687,8 @@ void RasterizerVulkan::PlayUnlentDispatch(UnlentDispatch& dispatch) {
             if (!pipeline->IsBound()) {
                 return;
             }
-            scheduler.TraceGpuWork(cmdbuf, pipeline->ShaderHash(), 0, {},
+            scheduler.TraceGpuWork(cmdbuf, Scheduler::GpuWork::IndirectDispatch,
+                                   pipeline->ShaderHash(), 0, {},
                                    [&] { cmdbuf.DispatchIndirect(buffer, offset); });
         });
         return;
@@ -3713,7 +3714,8 @@ void RasterizerVulkan::PlayUnlentDispatch(UnlentDispatch& dispatch) {
         if (!pipeline->IsBound()) {
             return;
         }
-        scheduler.TraceGpuWork(cmdbuf, pipeline->ShaderHash(), 0, grid,
+        scheduler.TraceGpuWork(cmdbuf, Scheduler::GpuWork::Dispatch, pipeline->ShaderHash(), 0,
+                               grid,
                                [&] { cmdbuf.Dispatch(grid[0], grid[1], grid[2]); });
     });
     if (marking_effects) {
@@ -3861,7 +3863,8 @@ void RasterizerVulkan::DispatchCompute() {
             if (byte_addressed_shadow) {
                 TextureCacheRuntime::CopyByteAddressedShadow(cmdbuf, *byte_addressed_shadow, false);
             }
-            scheduler.TraceGpuWork(cmdbuf, pipeline->ShaderHash(), 0, {}, [&] {
+            scheduler.TraceGpuWork(cmdbuf, Scheduler::GpuWork::IndirectDispatch,
+                                   pipeline->ShaderHash(), 0, {}, [&] {
                 cmdbuf.DispatchIndirect(indirect_buffer, indirect_offset);
             });
             if (byte_addressed_shadow) {
