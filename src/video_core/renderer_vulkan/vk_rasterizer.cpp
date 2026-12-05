@@ -34,6 +34,7 @@
 #include "shader_recompiler/exception.h"
 #include "common/logging.h"
 #include "common/scope_exit.h"
+#include "common/game_presets.h"
 #include "common/settings.h"
 #include "video_core/buffer_cache/buffer_cache.h"
 #include "video_core/gpu_logging/gpu_logging.h"
@@ -2496,9 +2497,14 @@ void RasterizerVulkan::Draw(bool is_indexed, u32 instance_count) {
         // A small count with a huge instance count slips past the check above and still runs that
         // many invocations: Kirby Air Riders' list walk is truncated by the loop safety counter,
         // the 3D macros read the records it never wrote as 45399 x 45399, and the GPU runs two
-        // billion vertices until it faults. The same garbage check caps the product.
+        // billion vertices until it faults. The same garbage check caps the product, on for Kirby
+        // Air Riders (#1693); EDEN_NX2_DRAW_INSTANCE_LIMIT=0 forces it off, another value on.
         static const bool limit_instances = [] {
-            const bool on = std::getenv("EDEN_NX2_DRAW_INSTANCE_LIMIT") != nullptr;
+            const char* const value = std::getenv("EDEN_NX2_DRAW_INSTANCE_LIMIT");
+            const u64 program_id = Settings::GetCurrentProgramID();
+            const bool game_default = program_id == Settings::KirbyAirRidersProgramId ||
+                                      program_id == Settings::KirbyAirRidersTestRideProgramId;
+            const bool on = value != nullptr ? value[0] != '0' : game_default;
             LOG_INFO(HW_GPU, "Draw instance limit: {}", on ? "on" : "off");
             return on;
         }();
